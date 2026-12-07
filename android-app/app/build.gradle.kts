@@ -14,7 +14,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "RIKSDO_API_BASE_URL", "\"\\" + (project.findProperty("riksdoApiBaseUrl")?.toString() ?: "http://10.0.2.2:8080/") + "\\\"")
+        val apiBaseUrl = (project.findProperty("riksdoApiBaseUrl") ?: "http://10.0.2.2:8080/").toString()
+        buildConfigField("String", "RIKSDO_API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     buildFeatures {
