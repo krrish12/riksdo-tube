@@ -1,8 +1,11 @@
 package com.riksdo.tube
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,21 +15,34 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -39,6 +55,14 @@ private val Ink = Color(0xFF090B16)
 private val Panel = Color(0xFF171B2B)
 private val Violet = Color(0xFF9B87FF)
 private val Cyan = Color(0xFF61D9E8)
+private val Muted = Color(0xFFB8BDCE)
+
+private enum class AppScreen { HOME, TEXT_CREATE, IMAGE_CREATE, HISTORY }
+
+private val supportedLanguages = listOf(
+    "English", "తెలుగు", "हिन्दी", "தமிழ்", "ಕನ್ನಡ", "മലയാളം",
+    "বাংলা", "मराठी", "ગુજરાતી", "ਪੰਜਾਬੀ", "ଓଡ଼ିଆ", "অসমীয়া", "اردو"
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,155 +76,278 @@ class MainActivity : ComponentActivity() {
                     surface = Panel
                 )
             ) {
-                RiksdoHome()
+                RiksdoApp()
             }
         }
     }
 }
 
 @Composable
-private fun RiksdoHome() {
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Ink
-    ) {
+private fun RiksdoApp() {
+    var screen by remember { mutableStateOf(AppScreen.HOME) }
+    var selectedLanguage by remember { mutableStateOf("English") }
+    var prompt by remember { mutableStateOf("") }
+    var selectedImage by remember { mutableStateOf<Uri?>(null) }
+    val history = remember { mutableStateListOf<String>() }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri -> selectedImage = uri }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF17162C), Ink, Color(0xFF080A12))
-                    )
-                )
-                .padding(horizontal = 22.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+                .background(Brush.verticalGradient(listOf(Color(0xFF17162C), Ink, Color(0xFF080A12))))
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            AppHeader(onHome = { screen = AppScreen.HOME }, onHistory = { screen = AppScreen.HISTORY })
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Column {
-                    Text(
-                        text = "RIKSDO",
-                        color = Color.White,
-                        fontSize = 27.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 2.sp
+                when (screen) {
+                    AppScreen.HOME -> HomeScreen(
+                        onText = { prompt = ""; screen = AppScreen.TEXT_CREATE },
+                        onImage = { prompt = ""; screen = AppScreen.IMAGE_CREATE },
+                        onHistory = { screen = AppScreen.HISTORY },
+                        language = selectedLanguage
                     )
-                    Text(
-                        text = "T U B E  ·  AI VIDEO STUDIO",
-                        color = Violet,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp
+                    AppScreen.TEXT_CREATE -> CreateScreen(
+                        title = "Text to video",
+                        subtitle = "Describe the video you want to create.",
+                        prompt = prompt,
+                        onPromptChange = { prompt = it },
+                        language = selectedLanguage,
+                        onLanguageChange = { selectedLanguage = it },
+                        imageSelected = false,
+                        onChooseImage = null,
+                        onGenerate = {
+                            if (prompt.isNotBlank()) {
+                                history.add(0, "Text • $selectedLanguage • ${prompt.trim()}")
+                                screen = AppScreen.HISTORY
+                            }
+                        },
+                        onBack = { screen = AppScreen.HOME }
+                    )
+                    AppScreen.IMAGE_CREATE -> CreateScreen(
+                        title = "Image to video",
+                        subtitle = "Choose an image and describe its motion.",
+                        prompt = prompt,
+                        onPromptChange = { prompt = it },
+                        language = selectedLanguage,
+                        onLanguageChange = { selectedLanguage = it },
+                        imageSelected = selectedImage != null,
+                        onChooseImage = { imagePicker.launch("image/*") },
+                        onGenerate = {
+                            if (selectedImage != null && prompt.isNotBlank()) {
+                                history.add(0, "Image • $selectedLanguage • ${prompt.trim()}")
+                                screen = AppScreen.HISTORY
+                            }
+                        },
+                        onBack = { screen = AppScreen.HOME }
+                    )
+                    AppScreen.HISTORY -> HistoryScreen(
+                        items = history,
+                        onCreate = { screen = AppScreen.HOME }
                     )
                 }
-                Text("v0.1", color = Color.LightGray, fontSize = 12.sp)
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Your imagination,\nin motion.",
-                    color = Color.White,
-                    fontSize = 32.sp,
-                    lineHeight = 38.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Turn a simple idea or image into your next video.",
-                    color = Color(0xFFB8BDCE),
-                    fontSize = 14.sp
-                )
-            }
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Panel)
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text("START CREATING", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    Button(
-                        onClick = { },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        androidx.compose.material3.Icon(Icons.Default.Add, contentDescription = null)
-                        Text("  Create from a text prompt")
-                    }
-                    OutlinedButton(
-                        onClick = { },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        androidx.compose.material3.Icon(Icons.Default.Collections, contentDescription = null)
-                        Text("  Animate an image")
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                FeatureCard(
-                    title = "Text to video",
-                    subtitle = "Start with an idea",
-                    modifier = Modifier.weight(1f),
-                    icon = { androidx.compose.material3.Icon(Icons.Default.Movie, contentDescription = null, tint = Cyan) }
-                )
-                FeatureCard(
-                    title = "Image to video",
-                    subtitle = "Bring images to life",
-                    modifier = Modifier.weight(1f),
-                    icon = { androidx.compose.material3.Icon(Icons.Default.PlayCircle, contentDescription = null, tint = Violet) }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "Create in your language",
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp
-            )
-            Text(
-                text = "English  ·  తెలుగు  ·  हिन्दी  ·  தமிழ்  ·  ಕನ್ನಡ  ·  മലയാളം  ·  বাংলা  ·  मराठी",
-                color = Color(0xFFB8BDCE),
-                fontSize = 12.sp,
-                lineHeight = 20.sp
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = "CREATE BEYOND LIMITS",
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-                color = Color(0xFF737A91),
-                fontSize = 10.sp,
-                letterSpacing = 2.sp,
-                fontWeight = FontWeight.Bold
+            BottomBar(
+                current = screen,
+                onHome = { screen = AppScreen.HOME },
+                onHistory = { screen = AppScreen.HISTORY }
             )
         }
     }
 }
 
 @Composable
-private fun FeatureCard(
+private fun AppHeader(onHome: () -> Unit, onHistory: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(onClick = onHome) {
+            Column {
+                Text("RIKSDO", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                Text("T U B E  ·  AI VIDEO STUDIO", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            }
+        }
+        TextButton(onClick = onHistory) {
+            androidx.compose.material3.Icon(Icons.Default.History, contentDescription = "History", tint = Cyan)
+            Text(" History", color = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    onText: () -> Unit,
+    onImage: () -> Unit,
+    onHistory: () -> Unit,
+    language: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Your imagination,\nin motion.", color = Color.White, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
+            Text("Turn a simple idea or image into your next video.", color = Muted, fontSize = 14.sp)
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Panel)
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("START CREATING", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Button(onClick = onText, modifier = Modifier.fillMaxWidth()) {
+                    androidx.compose.material3.Icon(Icons.Default.Add, contentDescription = null)
+                    Text("  Create from a text prompt")
+                }
+                OutlinedButton(onClick = onImage, modifier = Modifier.fillMaxWidth()) {
+                    androidx.compose.material3.Icon(Icons.Default.Collections, contentDescription = null)
+                    Text("  Animate an image")
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FeatureCard("Text to video", "Start with an idea", Modifier.weight(1f)) {
+                androidx.compose.material3.Icon(Icons.Default.Movie, contentDescription = null, tint = Cyan)
+            }
+            FeatureCard("Image to video", "Bring images to life", Modifier.weight(1f)) {
+                androidx.compose.material3.Icon(Icons.Default.PlayCircle, contentDescription = null, tint = Violet)
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF131827)), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("YOUR CREATION LANGUAGE", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(language, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text("Choose a language inside either creation workflow.", color = Muted, fontSize = 12.sp)
+            }
+        }
+        OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
+            androidx.compose.material3.Icon(Icons.Default.History, contentDescription = null)
+            Text("  View recent projects")
+        }
+        Text("CREATE BEYOND LIMITS", modifier = Modifier.align(Alignment.CenterHorizontally), color = Color(0xFF737A91), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun CreateScreen(
     title: String,
     subtitle: String,
-    modifier: Modifier = Modifier,
-    icon: @Composable () -> Unit
+    prompt: String,
+    onPromptChange: (String) -> Unit,
+    language: String,
+    onLanguageChange: (String) -> Unit,
+    imageSelected: Boolean,
+    onChooseImage: (() -> Unit)?,
+    onGenerate: () -> Unit,
+    onBack: () -> Unit
 ) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF131827))
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    var languageMenu by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        TextButton(onClick = onBack) { Text("← Back to home", color = Violet) }
+        Text(title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = Muted, fontSize = 14.sp)
+        if (onChooseImage != null) {
+            OutlinedButton(onClick = onChooseImage, modifier = Modifier.fillMaxWidth()) {
+                androidx.compose.material3.Icon(Icons.Default.Collections, contentDescription = null)
+                Text(if (imageSelected) "  Image selected" else "  Choose an image")
+            }
+            if (imageSelected) Text("Image ready to use", color = Cyan, fontSize = 12.sp)
+        }
+        Text("PROMPT", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = prompt,
+            onValueChange = onPromptChange,
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 4,
+            placeholder = { Text("Describe your scene, style, camera movement and mood…") },
+            shape = RoundedCornerShape(16.dp)
+        )
+        Text("OUTPUT LANGUAGE", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        OutlinedButton(onClick = { languageMenu = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(language, color = Color.White)
+            DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                supportedLanguages.forEach { item ->
+                    DropdownMenuItem(
+                        text = { Text(item) },
+                        onClick = { onLanguageChange(item); languageMenu = false }
+                    )
+                }
+            }
+        }
+        Button(
+            onClick = onGenerate,
+            enabled = prompt.isNotBlank() && (onChooseImage == null || imageSelected),
+            modifier = Modifier.fillMaxWidth()
         ) {
+            androidx.compose.material3.Icon(Icons.Default.PlayCircle, contentDescription = null)
+            Text("  Prepare generation")
+        }
+        Text(
+            "Demo workflow only: this saves a local project entry. AI generation and backend submission will be connected in a later milestone.",
+            color = Muted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp
+        )
+    }
+}
+
+@Composable
+private fun HistoryScreen(items: List<String>, onCreate: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Your projects", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Recent creation requests on this device.", color = Muted, fontSize = 13.sp)
+        if (items.isEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.Icon(Icons.Default.Movie, contentDescription = null, tint = Violet)
+                    Text("No projects yet", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Your saved creation requests will appear here.", color = Muted, fontSize = 12.sp)
+                }
+            }
+        } else {
+            items.forEachIndexed { index, item ->
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("PROJECT ${items.size - index}", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(item, color = Color.White, fontSize = 13.sp)
+                        Text("Draft • Not submitted", color = Muted, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+        Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) { Text("Create a new video") }
+    }
+}
+
+@Composable
+private fun BottomBar(current: AppScreen, onHome: () -> Unit, onHistory: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().background(Color(0xFF101321)).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        TextButton(onClick = onHome) {
+            androidx.compose.material3.Icon(Icons.Default.Home, contentDescription = null, tint = if (current == AppScreen.HOME) Violet else Muted)
+            Text(" Home", color = if (current == AppScreen.HOME) Violet else Muted)
+        }
+        TextButton(onClick = onHistory) {
+            androidx.compose.material3.Icon(Icons.Default.History, contentDescription = null, tint = if (current == AppScreen.HISTORY) Violet else Muted)
+            Text(" History", color = if (current == AppScreen.HISTORY) Violet else Muted)
+        }
+    }
+}
+
+@Composable
+private fun FeatureCard(title: String, subtitle: String, modifier: Modifier = Modifier, icon: @Composable () -> Unit) {
+    Card(modifier = modifier, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF131827))) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             icon()
             Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Text(subtitle, color = Color(0xFF9EA6BB), fontSize = 11.sp)
