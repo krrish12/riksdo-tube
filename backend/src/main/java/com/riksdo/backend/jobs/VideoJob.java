@@ -1,0 +1,45 @@
+package com.riksdo.backend.jobs;
+
+import jakarta.persistence.*;
+import java.time.Instant;
+import java.util.UUID;
+
+@Entity
+@Table(name = "video_jobs")
+public class VideoJob {
+    @Id
+    private UUID id;
+    @Column(nullable = false, length = 4000)
+    private String prompt;
+    @Column(nullable = false, length = 40)
+    private String language;
+    @Column(nullable = false, length = 20)
+    private String sourceType;
+    @Column(length = 2048)
+    private String imageUrl;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private VideoJobStatus status;
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    protected VideoJob() {}
+
+    public VideoJob(String prompt, String language, String sourceType, String imageUrl) {
+        this.id = UUID.randomUUID();
+        this.prompt = prompt;
+        this.language = language;
+        this.sourceType = sourceType;
+        this.imageUrl = imageUrl;
+        this.status = VideoJobStatus.QUEUED;
+        this.createdAt = Instant.now();
+    }
+
+    public UUID getId() { return id; }
+    public String getPrompt() { return prompt; }
+    public String getLanguage() { return language; }
+    public String getSourceType() { return sourceType; }
+    public String getImageUrl() { return imageUrl; }
+    public VideoJobStatus getStatus() { return status; }
+    public Instant getCreatedAt() { return createdAt; }
+}
