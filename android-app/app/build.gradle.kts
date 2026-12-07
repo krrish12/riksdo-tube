@@ -18,6 +18,11 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    defaultConfig {
+        buildConfigField("String", "RIKSDO_API_BASE_URL", "\\" + (project.findProperty("riksdoApiBaseUrl")?.toString() ?: "http://10.0.2.2:8080/") + "\\" )
     }
 
     compileOptions {
@@ -40,6 +45,8 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.6")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
