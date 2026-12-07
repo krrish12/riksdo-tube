@@ -42,6 +42,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.riksdo.tube.data.CreateVideoJobRequest
+import com.riksdo.tube.data.RiksdoApiClient
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,6 +105,8 @@ private fun RiksdoApp() {
     var screen by remember { mutableStateOf(AppScreen.HOME) }
     var selectedLanguage by remember { mutableStateOf("English") }
     var prompt by remember { mutableStateOf("") }
+    var submissionMessage by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
     val history = remember { mutableStateListOf<String>() }
 
@@ -134,14 +140,26 @@ private fun RiksdoApp() {
                         subtitle = "Describe the video you want to create.",
                         prompt = prompt,
                         onPromptChange = { prompt = it },
+                        submissionMessage = submissionMessage,
                         language = selectedLanguage,
                         onLanguageChange = { selectedLanguage = it },
                         imageSelected = false,
                         onChooseImage = null,
                         onGenerate = {
                             if (prompt.isNotBlank()) {
-                                history.add(0, "Text • $selectedLanguage • ${prompt.trim()}")
-                                screen = AppScreen.HISTORY
+                                scope.launch {
+                                    submissionMessage = "Submitting your text video request…"
+                                    try {
+                                        val result = RiksdoApiClient.service.createVideoJob(
+                                            CreateVideoJobRequest(prompt.trim(), selectedLanguage, "TEXT")
+                                        )
+                                        history.add(0, "Text • $selectedLanguage • ${prompt.trim()}")
+                                        submissionMessage = "Job accepted: ${result.jobId} • ${result.status}"
+                                        screen = AppScreen.HISTORY
+                                    } catch (error: Exception) {
+                                        submissionMessage = "Could not reach the backend. Check the API URL and server status, then try again."
+                                    }
+                                }
                             }
                         },
                         onBack = { screen = AppScreen.HOME }
@@ -151,12 +169,14 @@ private fun RiksdoApp() {
                         subtitle = "Choose an image and describe its motion.",
                         prompt = prompt,
                         onPromptChange = { prompt = it },
+                        submissionMessage = submissionMessage,
                         language = selectedLanguage,
                         onLanguageChange = { selectedLanguage = it },
                         imageSelected = selectedImage != null,
                         onChooseImage = { imagePicker.launch("image/*") },
                         onGenerate = {
                             if (selectedImage != null && prompt.isNotBlank()) {
+                                submissionMessage = "Image upload is not connected yet. This request remains a local draft."
                                 history.add(0, "Image • $selectedLanguage • ${prompt.trim()}")
                                 screen = AppScreen.HISTORY
                             }
@@ -256,6 +276,7 @@ private fun CreateScreen(
     subtitle: String,
     prompt: String,
     onPromptChange: (String) -> Unit,
+    submissionMessage: String,
     language: String,
     onLanguageChange: (String) -> Unit,
     imageSelected: Boolean,
@@ -277,7 +298,7 @@ private fun CreateScreen(
             }
             if (imageSelected) Text("Image ready to use", color = Cyan, fontSize = 12.sp)
         }
-        Text("PROMPT", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        if (submissionMessage.isNotBlank()) Text(submissionMessage, color = Cyan, fontSize = 12.sp)\n        Text("PROMPT", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = prompt,
             onValueChange = onPromptChange,
