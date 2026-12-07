@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: riksdo-tube-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: DB_HOST
+        fromDatabase:
+          name: riksdo-tube-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: riksdo-tube-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: riksdo-tube-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: riksdo-tube-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: riksdo-tube-db
+          property: password
+
+databases:
+  - name: riksdo-tube-db
+    plan: free
+    region: singapore
+    databaseName: riksdo
+    user: riksdo
