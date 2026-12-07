@@ -59,6 +59,20 @@ private val Muted = Color(0xFFB8BDCE)
 
 private enum class AppScreen { HOME, TEXT_CREATE, IMAGE_CREATE, HISTORY }
 
+private fun buildEnhancedPrompt(prompt: String, language: String): String {
+    val idea = prompt.trim().trimEnd('.')
+    return "$idea. Create a coherent cinematic video with a clear beginning, engaging middle and satisfying ending. Use smooth camera movement, balanced composition, natural motion, consistent subjects, detailed lighting and a polished visual style. Avoid abrupt scene changes and distorted details. Intended language: $language."
+}
+
+private fun buildStoryboard(prompt: String): List<String> {
+    val idea = prompt.trim().trimEnd('.')
+    return listOf(
+        "Opening: Establish the setting and introduce the main subject. Idea: $idea",
+        "Development: Show the main action with a smooth camera move and a clear visual change.",
+        "Closing: Resolve the action, hold on a memorable final frame and leave space for an optional title."
+    )
+}
+
 private val supportedLanguages = listOf(
     "English", "తెలుగు", "हिन्दी", "தமிழ்", "ಕನ್ನಡ", "മലയാളം",
     "বাংলা", "मराठी", "ગુજરાતી", "ਪੰਜਾਬੀ", "ଓଡ଼ିଆ", "অসমীয়া", "اردو"
@@ -250,6 +264,8 @@ private fun CreateScreen(
     onBack: () -> Unit
 ) {
     var languageMenu by remember { mutableStateOf(false) }
+    var enhancedPrompt by remember { mutableStateOf<String?>(null) }
+    var storyboard by remember { mutableStateOf<List<String>>(emptyList()) }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         TextButton(onClick = onBack) { Text("← Back to home", color = Violet) }
         Text(title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
@@ -270,6 +286,30 @@ private fun CreateScreen(
             placeholder = { Text("Describe your scene, style, camera movement and mood…") },
             shape = RoundedCornerShape(16.dp)
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { enhancedPrompt = buildEnhancedPrompt(prompt, language) }, enabled = prompt.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Enhance prompt") }
+            OutlinedButton(onClick = { storyboard = buildStoryboard(prompt) }, enabled = prompt.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Create storyboard") }
+        }
+        enhancedPrompt?.let { result ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF20213A)), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("ENHANCED VIDEO PROMPT", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(result, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp)
+                    TextButton(onClick = { onPromptChange(result) }) { Text("Use enhanced prompt") }
+                }
+            }
+        }
+        if (storyboard.isNotEmpty()) {
+            Text("3-SCENE STORYBOARD", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            storyboard.forEachIndexed { index, scene ->
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("SCENE ${index + 1}", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(scene, color = Color.White, fontSize = 13.sp, lineHeight = 18.sp)
+                    }
+                }
+            }
+        }
         Text("OUTPUT LANGUAGE", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         OutlinedButton(onClick = { languageMenu = true }, modifier = Modifier.fillMaxWidth()) {
             Text(language, color = Color.White)
