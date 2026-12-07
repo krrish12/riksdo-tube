@@ -1,0 +1,42 @@
+package com.riksdo.tube.data
+
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.POST
+import retrofit2.http.Path
+
+data class CreateVideoJobRequest(
+    val prompt: String,
+    val language: String,
+    val sourceType: String,
+    val imageUrl: String? = null
+)
+
+data class VideoJobResponse(
+    val jobId: String,
+    val status: String,
+    val prompt: String,
+    val language: String,
+    val sourceType: String,
+    val createdAt: String
+)
+
+interface RiksdoApi {
+    @POST("api/v1/video-jobs")
+    suspend fun createVideoJob(@Body request: CreateVideoJobRequest): VideoJobResponse
+
+    @GET("api/v1/video-jobs/{jobId}")
+    suspend fun getVideoJob(@Path("jobId") jobId: String): VideoJobResponse
+}
+
+object RiksdoApiClient {
+    val service: RiksdoApi by lazy {
+        Retrofit.Builder()
+            .baseUrl(BuildConfig.RIKSDO_API_BASE_URL)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(RiksdoApi::class.java)
+    }
+}
