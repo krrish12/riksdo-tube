@@ -298,7 +298,8 @@ private fun CreateScreen(
             }
             if (imageSelected) Text("Image ready to use", color = Cyan, fontSize = 12.sp)
         }
-        if (submissionMessage.isNotBlank()) Text(submissionMessage, color = Cyan, fontSize = 12.sp)\n        Text("PROMPT", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        if (submissionMessage.isNotBlank()) Text(submissionMessage, color = Cyan, fontSize = 12.sp)
+        Text("PROMPT", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = prompt,
             onValueChange = onPromptChange,
