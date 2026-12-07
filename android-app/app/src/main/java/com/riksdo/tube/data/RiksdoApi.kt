@@ -1,5 +1,7 @@
 package com.riksdo.tube.data
 
+import com.riksdo.tube.BuildConfig
+
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
