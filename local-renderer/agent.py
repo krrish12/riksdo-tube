@@ -12,6 +12,29 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
+def load_dotenv(path=Path(".env")):
+    """Load simple KEY=VALUE settings without requiring python-dotenv."""
+    if not path.is_file():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+# Explicit environment variables override values from the local .env file.
+load_dotenv()
+
 API_BASE = os.environ["RIKSDO_API_BASE_URL"].rstrip("/")
 TOKEN = os.environ["RIKSDO_RENDERER_TOKEN"]
 COMFY = os.getenv("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
