@@ -1,5 +1,7 @@
 package com.riksdo.backend.ai;
 
+import com.riksdo.backend.auth.AuthenticatedUser;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -19,23 +21,23 @@ public class AiChatController {
 
     @PostMapping("/chat")
     @ResponseStatus(HttpStatus.OK)
-    public AiChatResponse chat(@Valid @RequestBody AiChatRequest request) {
-        return conversations.chat(request);
+    public AiChatResponse chat(@Valid @RequestBody AiChatRequest request, HttpServletRequest http) {
+        return conversations.chat(request, AuthenticatedUser.require(http));
     }
 
     @PostMapping("/chat/{conversationId}/retry")
-    public AiChatResponse retry(@PathVariable UUID conversationId) {
-        return conversations.retry(conversationId);
+    public AiChatResponse retry(@PathVariable UUID conversationId, HttpServletRequest http) {
+        return conversations.retry(conversationId, AuthenticatedUser.require(http));
     }
 
     @GetMapping("/chat/{conversationId}")
-    public AiConversationResponse getConversation(@PathVariable UUID conversationId) {
-        return conversations.getConversation(conversationId);
+    public AiConversationResponse getConversation(@PathVariable UUID conversationId, HttpServletRequest http) {
+        return conversations.getConversation(conversationId, AuthenticatedUser.require(http));
     }
 
     @DeleteMapping("/chat/{conversationId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteConversation(@PathVariable UUID conversationId) {
-        conversations.deleteConversation(conversationId);
+    public void deleteConversation(@PathVariable UUID conversationId, HttpServletRequest http) {
+        conversations.deleteConversation(conversationId, AuthenticatedUser.require(http));
     }
 }
