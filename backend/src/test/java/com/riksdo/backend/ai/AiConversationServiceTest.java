@@ -52,4 +52,45 @@ class AiConversationServiceTest {
         verify(store).prepareChat(request);
         verify(store, never()).appendAssistant(any(), anyString());
     }
+
+    @Test
+    void retriesExistingUnansweredUserMessageWithoutAddingAnotherUserTurn() {
+        AiConversationStore store = mock(AiConversationStore.class);
+        AiPlatformClient model = mock(AiPlatformClient.class);
+        AiConversationService service = new AiConversationService(store, model);
+        UUID id = UUID.randomUUID();
+        List<AiMessage> context = List.of(new AiMessage("user", "Try again"));
+        when(store.prepareRetry(id)).thenReturn(new PreparedAiChat(id, context));
+        when(model.chat(context)).thenReturn(new AiChatResponse(null, "Qwen", "Recovered reply"));
+
+        AiChatResponse response = service.retry(id);
+
+        assertEquals(id, response.conversationId());
+        assertEquals("Recovered reply", response.response());
+        var order = inOrder(store, model);
+        order.verify(store).prepareRetry(id);
+        order.verify(model).chat(context);
+        order.verify(store).appendAssistant(id, "Recovered reply");
+    }
+
+    @Test
+    void doesNotPersistAssistantWhenRetryInferenceFails() {
+        AiConversationStore store = mock(AiConversationStore.class);
+        AiPlatformClient model = mock(AiPlatformClient.class);
+        AiConversationService service = new AiConversationService(store, model);
+        UUID id = UUID.randomUUID();
+        List<AiMessage> context = List.of(new AiMessage("user", "Try again"));
+        when(store.prepareRetry(id)).thenReturn(new PreparedAiChat(id, context));
+        when(model.chat(context)).thenThrow(new IllegalStateException("model offline"));
+
+        try {
+            service.retry(id);
+        } catch (IllegalStateException expected) {
+            // Failed retries leave the unanswered user message available for another attempt.
+        }
+
+        verify(store).prepareRetry(id);
+        verify(store, never()).appendAssistant(any(), anyString());
+    }
+
 }
