@@ -1,5 +1,6 @@
 package com.riksdo.backend.ai;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
+@ConditionalOnProperty(prefix = "riksdo.ai", name = "enabled", havingValue = "true")
 public class AiConversationService {
     private static final int MAX_CONTEXT_MESSAGES = 20;
 
