@@ -2,7 +2,7 @@
 
 **Create. Imagine. Animate.**
 
-RIKSDO TUBE is an Android-first video creation app with a Kotlin/Jetpack Compose client and a Spring Boot backend.
+RIKSDO TUBE is an Android-first video creation app with a Kotlin/Jetpack Compose client and a Spring Boot backend. The repository is being extended into the RIKSDO AI platform: a modular, self-hosted AI stack built on open-weight foundations.
 
 > The product name is provisional pending trademark, company-name, and domain checks.
 
@@ -11,19 +11,42 @@ RIKSDO TUBE is an Android-first video creation app with a Kotlin/Jetpack Compose
 - Android app submits text video jobs to the backend and reads job status.
 - Backend persists jobs in PostgreSQL and tracks `QUEUED`, `PROCESSING`, `COMPLETED`, and `FAILED` states.
 - The local renderer uses FFmpeg to create a 15-second, 640x360 H.264 MP4 from animated storyboard cards and adds offline eSpeak NG narration.
-- Completed local-renderer videos can be streamed from the backend.
-- A separate ComfyUI agent integration exists for users who have a compatible GPU computer, but it is not required for the default CPU renderer.
+- A separate ComfyUI agent integration exists for users who have a compatible GPU computer.
+- **RIKSDO AI foundation (this branch):** separate Python/FastAPI model-serving service for local Qwen3-0.6B chat inference, OpenAI-compatible API, health/model/capability endpoints, tests, and an optional Spring Boot gateway.
+- The Qwen weights are not committed; they are downloaded from the upstream model repository at runtime and cached locally.
 
-**Important:** Local mode uses deterministic storyboard composition plus offline speech synthesis. It needs no external AI/video API key, but it does not generate original AI footage. It supports TEXT jobs only; IMAGE jobs need a secure upload and storage workflow before they can be rendered.
+**Important:** The existing FFmpeg renderer still creates deterministic storyboard compositions, not original generative-AI footage. The AI platform's chat path is implemented in this branch; vision, speech and text-to-video are registered as planned capabilities, not yet live.
 
 ## Architecture
 
 - `android-app/` — Android application (Kotlin, Jetpack Compose)
-- `backend/` — Spring Boot API, PostgreSQL persistence, Flyway migrations, FFmpeg renderer
+- `backend/` — Spring Boot API, PostgreSQL persistence, Flyway migrations, FFmpeg renderer, optional AI gateway
+- `ai-platform/` — separate Python model-serving service, Qwen3 chat adapter, API tests and GPU container
 - `local-renderer/` — optional external ComfyUI agent for a separately hosted GPU computer
-- `.github/workflows/` — CI workflows
+- `.github/workflows/` — Android, backend and AI platform CI workflows
 
-## Default zero-cost CPU mode
+## RIKSDO AI foundation
+
+The first chat model is `Qwen/Qwen3-0.6B`, listed under Apache 2.0. The service exposes:
+
+- `GET /health`
+- `GET /v1/models`
+- `GET /capabilities`
+- `POST /v1/chat/completions` (OpenAI-compatible, non-streaming)
+
+Read [the AI platform guide](ai-platform/README.md) for local tests, model caching, GPU Docker instructions, limits and the roadmap.
+
+The Spring Boot proxy is deliberately disabled by default. To enable it after deploying the model server on a **private network**, set:
+
+```text
+RIKSDO_AI_ENABLED=true
+RIKSDO_AI_BASE_URL=http://<private-ai-host>:8090
+RIKSDO_AI_MODEL=Qwen/Qwen3-0.6B
+```
+
+Then use `POST /api/v1/ai/chat` with `{"message":"Explain Java streams."}`. Never expose the unauthenticated model server port publicly. Add authentication, rate limits and user quotas before enabling this endpoint for public users.
+
+## Default zero-cost CPU video mode
 
 Set the backend environment variable:
 
@@ -31,9 +54,7 @@ Set the backend environment variable:
 RIKSDO_RENDERER_MODE=local
 ```
 
-Do not configure the external renderer token when you are not using the ComfyUI agent. The backend's local worker starts rendering text jobs after the job database transaction commits.
-
-The backend container installs FFmpeg and DejaVu fonts. See [backend setup and API details](backend/README.md).
+The backend's local worker starts rendering text jobs after the job database transaction commits. The backend container installs FFmpeg and DejaVu fonts. See [backend setup and API details](backend/README.md).
 
 ## Optional ComfyUI mode
 
@@ -46,10 +67,10 @@ RIKSDO_RENDERER_TOKEN=<long-random-secret>
 
 Configure the same secret in the local agent's private `local-renderer/.env` file. Follow [the ComfyUI agent setup guide](local-renderer/README.md). Never commit real secrets or expose the ComfyUI API directly to the internet.
 
-## API
+## Existing video API
 
-- `GET /actuator/health` — health check
-- `POST /api/v1/video-jobs` — create a job (HTTP 202)
+- `GET /actuator/health` — backend health check
+- `POST /api/v1/video-jobs` — create a video job (HTTP 202)
 - `GET /api/v1/video-jobs/{jobId}` — read job status
 - `GET /api/v1/video-jobs/{jobId}/video` — stream a completed MP4
 
@@ -66,20 +87,28 @@ Example request:
 
 ## Deployment and data safety
 
-- PostgreSQL schema changes are managed by Flyway; Hibernate is configured with `ddl-auto: validate`.
-- Back up the database before deploying migrations, especially if the database already contains application data.
+- PostgreSQL schema changes are managed by Flyway; Hibernate is configured with `ddl-auto: validate`. This AI foundation adds no database migration and does not alter existing video-job records.
+- Back up the database before deploying any future migrations.
 - Render free web services have ephemeral local filesystems and may sleep or restart. Videos saved to the local output directory can be lost after a restart or redeploy.
-- Persistent object storage, authenticated per-user video access, image uploads, music, and subtitles are not implemented yet. Offline narration is generated by eSpeak NG; available language voices depend on the installed engine. Do not treat the current free-tier setup as production-ready for public multi-user workloads.
+- The model-serving service needs a compatible GPU for practical inference. The existing free CPU-only Render service and the user's Android phone are not suitable hosts for video diffusion inference.
+- Model weights, compute, electricity, bandwidth and storage still have costs even when no paid API is used. Do not describe free GitHub Actions or CPU hosting as free GPU inference capacity.
+- Persistent object storage, authenticated per-user video access, image uploads, public AI authentication and quotas remain future work.
 
 ## Build and test
 
-Open `android-app/` in Android Studio to build the Android client.
-
-Build the backend from the repository root:
+Backend:
 
 ```bash
 cd backend
 mvn test
 ```
 
-The FFmpeg renderer test requires FFmpeg to be installed and available on the test machine's PATH.
+AI API tests (no model weights or GPU download):
+
+```bash
+cd ai-platform
+python -m pip install -r requirements.txt
+pytest -q
+```
+
+The FFmpeg renderer test requires FFmpeg on the test machine's PATH.
