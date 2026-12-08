@@ -17,12 +17,15 @@ import java.util.Map;
 public class AiPlatformClient {
     private final RestClient client;
     private final String model;
+    private final String apiKey;
 
     public AiPlatformClient(RestClient.Builder builder,
             @Value("${riksdo.ai.base-url:http://localhost:8090}") String baseUrl,
-            @Value("${riksdo.ai.model:Qwen/Qwen3-0.6B}") String model) {
+            @Value("${riksdo.ai.model:Qwen/Qwen3-0.6B}") String model,
+            @Value("${riksdo.ai.api-key:}") String apiKey) {
         this.client = builder.baseUrl(baseUrl).build();
         this.model = model;
+        this.apiKey = apiKey;
     }
 
     @SuppressWarnings("unchecked")
@@ -36,9 +39,14 @@ public class AiPlatformClient {
             "max_tokens", 256,
             "temperature", 0.7
         );
+        if (apiKey.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "RIKSDO AI service key is not configured");
+        }
         try {
             Map<String, Object> result = client.post()
                 .uri("/v1/chat/completions")
+                .headers(headers -> headers.setBearerAuth(apiKey))
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(payload)
                 .retrieve()
