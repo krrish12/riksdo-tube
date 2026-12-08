@@ -2,7 +2,6 @@ package com.riksdo.backend.jobs;
 
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -21,12 +20,15 @@ public class VideoJobRenderWorker {
         VideoJob job = repository.findById(id).orElse(null);
         if (job == null) return;
         try {
+            if ("IMAGE".equals(job.getSourceType())) {
+                throw new IllegalArgumentException("Image rendering is not enabled yet; a secure image upload is required.");
+            }
             job.markProcessing();
             repository.save(job);
-            var output = renderer.render(job.getId(), job.getPrompt(), job.getLanguage());
+            renderer.render(job.getId(), job.getPrompt(), job.getLanguage());
             job.markCompleted("/api/v1/video-jobs/" + id + "/video");
         } catch (Exception error) {
-            job.markFailed(error.getMessage() == null ? "Video rendering failed" : error.getMessage());
+            job.markFailed(error.getMessage());
         }
         repository.save(job);
     }
