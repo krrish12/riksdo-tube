@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -56,6 +57,10 @@ public class AiChatController {
             @Valid @RequestBody AiMediaTaskRequest request,
             HttpServletRequest http) {
         AuthenticatedUser.require(http);
+        if ((request.prompt() == null || request.prompt().isBlank())
+                && (request.input_url() == null || request.input_url().isBlank())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provide a prompt or an input_url");
+        }
         return aiPlatform.generateMedia(modality, request);
     }
 }
