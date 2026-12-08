@@ -49,9 +49,10 @@ public class AiConversationStore {
         if (!Boolean.TRUE.equals(exists)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation not found");
         }
-        String latestRole = jdbc.queryForObject(
+        List<String> latestRoles = jdbc.query(
             "SELECT role FROM ai_messages WHERE conversation_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
-            String.class, conversationId);
+            (rs, rowNum) -> rs.getString("role"), conversationId);
+        String latestRole = latestRoles.isEmpty() ? null : latestRoles.get(0);
         if (!"user".equals(latestRole)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "There is no unanswered user message to retry");
         }
