@@ -1,0 +1,68 @@
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+
+
+class FakeEngine:
+    model_id = "Qwen/Qwen3-0.6B"
+    loaded = True
+
+    def generate(self, messages, max_tokens, temperature):
+        assert messages[-1]["role"] == "user"
+        assert max_tokens > 0
+        return "Hello from the RIKSDO test engine."
+
+
+client = TestClient(create_app(FakeEngine()))
+
+
+def test_health_does_not_require_model_download():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["service"] == "riksdo-ai"
+    assert response.json()["model_loaded"] is True
+
+
+def test_models_lists_only_configured_chat_model():
+    response = client.get("/v1/models")
+    assert response.status_code == 200
+    assert response.json()["data"][0]["id"] == "Qwen/Qwen3-0.6B"
+
+
+def test_chat_completion_openai_compatible_shape():
+    response = client.post("/v1/chat/completions", json={
+        "model": "riksdo-chat",
+        "messages": [{"role": "user", "content": "Hello"}],
+        "max_tokens": 32,
+    })
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["object"] == "chat.completion"
+    assert payload["choices"][0]["message"]["content"].startswith("Hello from RIKSDO")
+
+
+def test_unknown_model_is_rejected():
+    response = client.post("/v1/chat/completions", json={
+        "model": "unknown-model",
+        "messages": [{"role": "user", "content": "Hello"}],
+    })
+    assert response.status_code == 400
+
+
+def test_empty_messages_are_rejected():
+    response = client.post("/v1/chat/completions", json={"messages": []})
+    assert response.status_code == 422
+
+
+def test_streaming_is_explicitly_rejected():
+    response = client.post("/v1/chat/completions", json={
+        "messages": [{"role": "user", "content": "Hello"}],
+        "stream": True,
+    })
+    assert response.status_code == 422
+
+
+def test_capabilities_do_not_claim_future_models_are_live():
+    payload = client.get("/capabilities").json()
+    assert payload["chat"]["status"] == "available"
+    assert payload["text_to_video"]["status"] == "planned"
