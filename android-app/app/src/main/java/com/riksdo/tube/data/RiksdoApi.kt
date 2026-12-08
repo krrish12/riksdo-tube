@@ -1,6 +1,7 @@
 package com.riksdo.tube.data
 
 import com.riksdo.tube.BuildConfig
+import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
@@ -28,6 +29,13 @@ data class VideoJobResponse(
 )
 
 data class ApiHealthResponse(val status: String)
+data class AuthRequest(val email: String, val password: String)
+data class AuthResponse(
+    val token: String,
+    val tokenType: String,
+    val expiresInSeconds: Long,
+    val email: String
+)
 
 data class AiChatRequest(val message: String, val conversationId: String? = null)
 data class AiChatResponse(val conversationId: String, val model: String, val response: String)
@@ -35,6 +43,15 @@ data class AiMessageDto(val role: String, val content: String)
 data class AiConversationResponse(val conversationId: String, val messages: List<AiMessageDto>)
 
 interface RiksdoApi {
+    @POST("api/v1/auth/register")
+    suspend fun register(@Body request: AuthRequest): AuthResponse
+
+    @POST("api/v1/auth/login")
+    suspend fun login(@Body request: AuthRequest): AuthResponse
+
+    @POST("api/v1/auth/logout")
+    suspend fun logout()
+
     @GET("actuator/health")
     suspend fun getHealth(): ApiHealthResponse
 
@@ -58,8 +75,22 @@ interface RiksdoApi {
 }
 
 object RiksdoApiClient {
+    @Volatile
+    var authToken: String? = null
+
     val service: RiksdoApi by lazy {
+        val httpClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request().newBuilder().apply {
+                    authToken?.takeIf { it.isNotBlank() }?.let {
+                        header("Authorization", "Bearer $it")
+                    }
+                }.build()
+                chain.proceed(request)
+            }
+            .build()
         Retrofit.Builder()
+            .client(httpClient)
             .baseUrl(BuildConfig.RIKSDO_API_BASE_URL)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
