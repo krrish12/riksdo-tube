@@ -126,12 +126,14 @@ private fun RiksdoApp() {
         scope.launch {
             historyMessage = "Loading projects from backend…"
             try {
-                val jobs = RiksdoApiClient.service.getRecentVideoJobs()
+                val updatedJobs = history.toList().map { job ->
+                    RiksdoApiClient.service.getVideoJob(job.jobId)
+                }
                 history.clear()
-                history.addAll(jobs)
-                historyMessage = if (jobs.isEmpty()) "No server projects yet." else "Loaded ${jobs.size} projects from server."
+                history.addAll(updatedJobs)
+                historyMessage = if (updatedJobs.isEmpty()) "No submitted projects in this session yet." else "Updated ${updatedJobs.size} job statuses from backend."
             } catch (_: Exception) {
-                historyMessage = "Could not load projects. Check your internet connection and backend."
+                historyMessage = "Could not refresh job status. Check your internet connection and backend."
             }
         }
     }
@@ -425,7 +427,7 @@ private fun HistoryScreen(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Your projects", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Recent creation requests saved on the RIKSDO server.", color = Muted, fontSize = 13.sp)
+        Text("Requests submitted during this app session. Refresh to check their latest server status.", color = Muted, fontSize = 13.sp)
         OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) { Text("Refresh from backend") }
         if (message.isNotBlank()) Text(message, color = Cyan, fontSize = 12.sp)
         if (items.isEmpty()) {
@@ -433,7 +435,7 @@ private fun HistoryScreen(
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.Icon(Icons.Default.Movie, contentDescription = null, tint = Violet)
                     Text("No server projects yet", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("Submit a text-to-video request to save it to the backend history.", color = Muted, fontSize = 12.sp)
+                    Text("Submit a text-to-video request to create a backend job.", color = Muted, fontSize = 12.sp)
                 }
             }
         } else {
