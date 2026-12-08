@@ -112,3 +112,17 @@ pytest -q
 ```
 
 The FFmpeg renderer test requires FFmpeg on the test machine's PATH.
+
+
+## RIKSDO account authentication
+
+The backend provides self-hosted email/password accounts:
+
+- `POST /api/v1/auth/register` and `POST /api/v1/auth/login` accept `{"email":"you@example.com","password":"at-least-10-characters"}`.
+- Successful responses return a random bearer session token that expires after 30 days.
+- `POST /api/v1/auth/logout` revokes the bearer token supplied in the Authorization header.
+- Passwords are stored as BCrypt hashes. Session tokens are stored as SHA-256 hashes; raw tokens are returned only at sign-in/registration.
+- Send `Authorization: Bearer <token>` with every `/api/v1/ai/**` request. AI conversation reads, retries, and deletes are scoped to the authenticated account.
+- Flyway migration V4 creates `app_users` and `auth_sessions`, and adds nullable `owner_id` to existing AI conversations. Existing conversations without an owner are intentionally inaccessible to newly registered accounts rather than being assigned to an arbitrary user.
+
+This is a first-party account/session implementation and does not require a paid identity provider. Email ownership verification, password reset, abuse protection/rate limits, account deletion, and a published privacy/retention policy still need to be implemented before opening registration broadly. Keep `RIKSDO_AI_ENABLED=false` until the model service and these production safeguards are ready. Use HTTPS in production and never place the AI service-to-service key in the Android app.
