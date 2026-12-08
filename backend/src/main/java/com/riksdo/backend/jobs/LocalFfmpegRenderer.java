@@ -107,8 +107,8 @@ public class LocalFfmpegRenderer {
     }
 
     private String narrationText(String prompt) {
-        String clean = prompt.replaceAll("[\\\\r\\\\n]+", " ").replaceAll("\\\\s+", " ").trim();
-        if (clean.length() > 150) clean = clean.substring(0, 147).replaceAll("\\\\s+\\\\S*$", "") + "...";
+        String clean = prompt.replaceAll("[\\r\\n]+", " ").replaceAll("\\s+", " ").trim();
+        if (clean.length() > 150) clean = clean.substring(0, 147).replaceAll("\\s+\\S*$", "") + "...";
         return "Here is your story. " + clean;
     }
 
