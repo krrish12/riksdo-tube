@@ -295,8 +295,8 @@ private fun AppHeader(onHome: () -> Unit, onHistory: () -> Unit, onLogout: () ->
     ) {
         TextButton(onClick = onHome) {
             Column {
-                Text("RIKSDO", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                Text("T U B E  ·  VIDEO STUDIO", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("RIKSDO AI", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                Text("M U L T I M O D A L  A I  W O R K S P A C E", color = Violet, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -321,8 +321,8 @@ private fun HomeScreen(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Your imagination,\nin motion.", color = Color.White, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
-            Text("Plan a video from a prompt. Basic storyboard rendering is available; AI-generated footage is not connected yet.", color = Muted, fontSize = 14.sp)
+            Text("One AI platform.\nMany possibilities.", color = Color.White, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
+            Text("Chat is the current AI foundation. Vision, natural voice and generative video connect through dedicated model workers.", color = Muted, fontSize = 14.sp)
         }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF131827)), shape = RoundedCornerShape(16.dp)) {
             Row(
@@ -343,17 +343,17 @@ private fun HomeScreen(
             colors = CardDefaults.cardColors(containerColor = Panel)
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("START CREATING", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text("RIKSDO AI WORKSPACE", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Button(onClick = onText, modifier = Modifier.fillMaxWidth()) {
                     androidx.compose.material3.Icon(Icons.Default.Add, contentDescription = null)
-                    Text("  Create a basic storyboard video")
+                    Text("  Basic storyboard video (FFmpeg)")
                 }
                 OutlinedButton(onClick = onImage, modifier = Modifier.fillMaxWidth()) {
                     androidx.compose.material3.Icon(Icons.Default.Collections, contentDescription = null)
                     Text("  Animate an image")
                 }
                 OutlinedButton(onClick = onAiChat, modifier = Modifier.fillMaxWidth()) {
-                    Text("  Chat with RIKSDO AI")
+                    Text("  Open RIKSDO AI assistant")
                 }
             }
         }
@@ -369,14 +369,14 @@ private fun HomeScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("YOUR CREATION LANGUAGE", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text(language, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Choose a language inside either creation workflow.", color = Muted, fontSize = 12.sp)
+                Text("Choose the language used in supported creation workflows.", color = Muted, fontSize = 12.sp)
             }
         }
         OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
             androidx.compose.material3.Icon(Icons.Default.History, contentDescription = null)
             Text("  View recent projects")
         }
-        Text("CREATE BEYOND LIMITS", modifier = Modifier.align(Alignment.CenterHorizontally), color = Color(0xFF737A91), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Text("MODEL WORKERS CONNECT AS THEY BECOME AVAILABLE", modifier = Modifier.align(Alignment.CenterHorizontally), color = Color(0xFF737A91), fontSize = 9.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
     }
 }
 
