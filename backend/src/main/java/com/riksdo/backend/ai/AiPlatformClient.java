@@ -2,12 +2,12 @@ package com.riksdo.backend.ai;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
 
 import java.util.List;
 import java.util.Map;
@@ -26,10 +26,13 @@ public class AiPlatformClient {
     }
 
     @SuppressWarnings("unchecked")
-    public AiChatResponse chat(AiChatRequest request) {
+    public AiChatResponse chat(List<AiMessage> messages) {
+        List<Map<String, String>> prompt = messages.stream()
+            .map(message -> Map.of("role", message.role(), "content", message.content()))
+            .toList();
         Map<String, Object> payload = Map.of(
             "model", model,
-            "messages", List.of(Map.of("role", "user", "content", request.message())),
+            "messages", prompt,
             "max_tokens", 256,
             "temperature", 0.7
         );
@@ -49,7 +52,7 @@ public class AiPlatformClient {
             if (!(content instanceof String answer) || answer.isBlank()) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned an empty response");
             }
-            return new AiChatResponse(String.valueOf(result.getOrDefault("model", model)), answer);
+            return new AiChatResponse(null, String.valueOf(result.getOrDefault("model", model)), answer);
         } catch (RestClientException exception) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "RIKSDO AI service is unavailable", exception);
