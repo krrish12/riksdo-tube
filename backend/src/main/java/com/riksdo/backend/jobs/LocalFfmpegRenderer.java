@@ -15,6 +15,10 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class LocalFfmpegRenderer {
     private static final Logger log = LoggerFactory.getLogger(LocalFfmpegRenderer.class);
+    // Keep CPU and peak memory predictable on small container instances.
+    private static final int WIDTH = 640;
+    private static final int HEIGHT = 360;
+    private static final int FPS = 15;
     private final String ffmpegPath;
     private final Path outputDir;
 
@@ -25,41 +29,56 @@ public class LocalFfmpegRenderer {
         this.outputDir = Paths.get(outputDir).toAbsolutePath().normalize();
     }
 
-    public Path render(UUID jobId, String prompt, String language) throws IOException, InterruptedException {
+    /**
+     * Serialize FFmpeg renders: multiple simultaneous encoders can exceed the
+     * memory limit of small Render instances.
+     */
+    public synchronized Path render(UUID jobId, String prompt, String language)
+            throws IOException, InterruptedException {
         Files.createDirectories(outputDir);
         Path work = Files.createTempDirectory(outputDir, jobId + "-");
-        Path concat = work.resolve("concat.txt");
-        String[] cards = {
-            "RIKSDO TUBE | " + language + "\n" + wrap(prompt, 42, 3),
-            "THE STORY\nA cinematic sequence\nSmooth visual transitions",
-            "CREATED WITH RIKSDO TUBE\nYour idea. Your story."
-        };
-        StringBuilder manifest = new StringBuilder();
-        for (int i = 0; i < cards.length; i++) {
-            log.info("Rendering video scene {}/3; jobId={}", i + 1, jobId);
-            Path textFile = work.resolve("scene-" + i + ".txt");
-            Files.writeString(textFile, cards[i], StandardCharsets.UTF_8);
-            Path segment = work.resolve("scene-" + i + ".mp4");
-            String filter = "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:"
-                    + "textfile=" + textFile + ":fontcolor=white:fontsize=42:"
-                    + "line_spacing=18:x=(w-text_w)/2:y=(h-text_h)/2:"
-                    + "box=1:boxcolor=black@0.38:boxborderw=28,"
-                    + "zoompan=z='min(zoom+0.0005,1.05)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1280x720:fps=24,"
-                    + "fade=t=in:st=0:d=0.35,fade=t=out:st=4.65:d=0.35";
-            run(List.of(ffmpegPath, "-y", "-f", "lavfi", "-i",
-                    "color=c=" + (i == 0 ? "0x17162C" : i == 1 ? "0x123047" : "0x20203A") + ":s=1280x720:r=24:d=5",
-                    "-vf", filter, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an",
-                    "-movflags", "+faststart", segment.toString()), work, jobId, "scene " + (i + 1));
-            manifest.append("file '").append(segment.toString().replace("'", "'\\''")).append("'\n");
+        try {
+            Path concat = work.resolve("concat.txt");
+            String[] cards = {
+                "RIKSDO TUBE | " + language + "\n" + wrap(prompt, 32, 3),
+                "THE STORY\nA cinematic sequence\nSmooth visual transitions",
+                "CREATED WITH RIKSDO TUBE\nYour idea. Your story."
+            };
+            StringBuilder manifest = new StringBuilder();
+            for (int i = 0; i < cards.length; i++) {
+                log.info("Rendering low-memory video scene {}/3; jobId={}, size={}x{}@{}fps",
+                        i + 1, jobId, WIDTH, HEIGHT, FPS);
+                Path textFile = work.resolve("scene-" + i + ".txt");
+                Files.writeString(textFile, cards[i], StandardCharsets.UTF_8);
+                Path segment = work.resolve("scene-" + i + ".mp4");
+                String filter = "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:"
+                        + "textfile=" + textFile + ":fontcolor=white:fontsize=26:"
+                        + "line_spacing=12:x=(w-text_w)/2:y=(h-text_h)/2:"
+                        + "box=1:boxcolor=black@0.38:boxborderw=18,"
+                        + "zoompan=z='min(zoom+0.0005,1.05)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s="
+                        + WIDTH + "x" + HEIGHT + ":fps=" + FPS
+                        + ",fade=t=in:st=0:d=0.35,fade=t=out:st=4.65:d=0.35";
+                run(List.of(ffmpegPath, "-y", "-filter_threads", "1", "-threads", "1",
+                        "-f", "lavfi", "-i",
+                        "color=c=" + (i == 0 ? "0x17162C" : i == 1 ? "0x123047" : "0x20203A")
+                                + ":s=" + WIDTH + "x" + HEIGHT + ":r=" + FPS + ":d=5",
+                        "-vf", filter, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30",
+                        "-threads", "1", "-pix_fmt", "yuv420p", "-an",
+                        "-movflags", "+faststart", segment.toString()),
+                        work, jobId, "scene " + (i + 1));
+                manifest.append("file '").append(segment.toString().replace("'", "'\\''")).append("'\n");
+            }
+            Files.writeString(concat, manifest, StandardCharsets.UTF_8);
+            Path result = outputDir.resolve(jobId + ".mp4");
+            log.info("Concatenating rendered scenes; jobId={}", jobId);
+            run(List.of(ffmpegPath, "-y", "-threads", "1", "-f", "concat", "-safe", "0",
+                    "-i", concat.toString(), "-c", "copy", "-movflags", "+faststart", result.toString()),
+                    work, jobId, "final concat");
+            log.info("Final MP4 created; jobId={}, path={}, sizeBytes={}", jobId, result, Files.size(result));
+            return result;
+        } finally {
+            deleteTree(work);
         }
-        Files.writeString(concat, manifest, StandardCharsets.UTF_8);
-        Path result = outputDir.resolve(jobId + ".mp4");
-        log.info("Concatenating rendered scenes; jobId={}", jobId);
-        run(List.of(ffmpegPath, "-y", "-f", "concat", "-safe", "0", "-i", concat.toString(),
-                "-c", "copy", "-movflags", "+faststart", result.toString()), work, jobId, "final concat");
-        deleteTree(work);
-        log.info("Final MP4 created; jobId={}, path={}, sizeBytes={}", jobId, result, Files.size(result));
-        return result;
     }
 
     private void run(List<String> command, Path directory, UUID jobId, String step)
