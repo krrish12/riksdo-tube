@@ -14,7 +14,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        val apiBaseUrl = (project.findProperty("riksdoApiBaseUrl") ?: "http://10.0.2.2:8080/").toString()
+        val apiBaseUrl = (project.findProperty("riksdoApiBaseUrl") ?: "https://riksdo-tube-1.onrender.com/").toString()
         buildConfigField("String", "RIKSDO_API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
