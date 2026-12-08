@@ -83,3 +83,9 @@ def test_chat_requires_server_key_configuration():
         "messages": [{"role": "user", "content": "Hello"}],
     })
     assert response.status_code == 503
+
+
+def test_capabilities_report_chat_disabled_without_service_key():
+    unconfigured = TestClient(create_app(FakeEngine(), api_key=""))
+    payload = unconfigured.get("/capabilities").json()
+    assert payload["chat"]["status"] == "disabled"
