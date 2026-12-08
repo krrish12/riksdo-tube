@@ -1,3 +1,5 @@
+"""API contract tests for the RIKSDO AI gateway."""
+
 from fastapi.testclient import TestClient
 from app.main import create_app
 
