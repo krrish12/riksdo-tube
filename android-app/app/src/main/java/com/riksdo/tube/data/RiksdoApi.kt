@@ -4,6 +4,7 @@ import com.riksdo.tube.BuildConfig
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -48,6 +49,9 @@ interface RiksdoApi {
 
     @GET("api/v1/ai/chat/{conversationId}")
     suspend fun getAiConversation(@Path("conversationId") conversationId: String): AiConversationResponse
+
+    @DELETE("api/v1/ai/chat/{conversationId}")
+    suspend fun deleteAiConversation(@Path("conversationId") conversationId: String)
 }
 
 object RiksdoApiClient {
