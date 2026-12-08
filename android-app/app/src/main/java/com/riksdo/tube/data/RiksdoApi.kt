@@ -22,7 +22,7 @@ data class VideoJobResponse(
     val language: String,
     val sourceType: String,
     val createdAt: String,
-    val outputUrl: String? = null,
+    val videoUrl: String? = null,
     val errorMessage: String? = null
 )
 

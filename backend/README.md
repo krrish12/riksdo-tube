@@ -1,25 +1,35 @@
 # RIKSDO TUBE backend
 
-Spring Boot API for asynchronous video jobs and a separately hosted local GPU renderer.
+Spring Boot REST API with an asynchronous CPU-only FFmpeg storyboard renderer.
 
 ## Local run
-Requires Java 17+ and PostgreSQL. Configure `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`, then run:
+Requires Java 17+, PostgreSQL, FFmpeg and DejaVu fonts. Configure the existing DB environment variables, then run:
 
 ```bash
 cd backend
 mvn spring-boot:run
 ```
 
-Never commit database credentials or `RIKSDO_RENDERER_TOKEN`.
+The Docker image installs FFmpeg and DejaVu fonts automatically.
 
 ## Endpoints
 - `GET /actuator/health` — health check
-- `POST /api/v1/video-jobs` — creates a persisted QUEUED job (HTTP 202)
-- `GET /api/v1/video-jobs/{jobId}` — reads job status and optional outputUrl/errorMessage
-- `GET /api/v1/renderer/jobs/next` — authenticated local worker claim (204 when no TEXT job is waiting)
-- `PUT /api/v1/renderer/jobs/{jobId}/complete` — authenticated HTTPS output URL callback
-- `PUT /api/v1/renderer/jobs/{jobId}/fail` — authenticated failure callback
+- `POST /api/v1/video-jobs` — creates a persisted job (HTTP 202)
+- `GET /api/v1/video-jobs/{jobId}` — reads job status and video URL
+- `GET /api/v1/video-jobs/{jobId}/video` — streams the completed MP4
 
 Renderer endpoints require `Authorization: Bearer <RIKSDO_RENDERER_TOKEN>`. Configure the same long random secret in Render and the local agent. They return 503 until configured and 401 for invalid credentials. See [local-renderer setup](../local-renderer/README.md).
 
-The API stores requests and coordinates work; video rendering runs on a computer with a compatible GPU and local ComfyUI. If the local agent is offline, jobs remain QUEUED. The first runner supports TEXT jobs only. Image upload, per-user authorization, private media delivery, and recovery of jobs interrupted mid-render remain future work.
+```json
+{"prompt":"A sunrise over a quiet lake","language":"English","sourceType":"TEXT","imageUrl":null}
+```
+
+Text jobs render a 15-second, 1280x720 H.264 MP4 from three branded storyboard cards. This is deterministic video composition, **not generative AI**. Image jobs are not rendered yet; a secure upload/storage path is required first.
+
+## Configuration
+- `FFMPEG_PATH` — executable (default `ffmpeg`)
+- `VIDEO_OUTPUT_DIR` — output directory (default `/tmp/riksdo-generated`)
+
+Flyway owns schema changes. Hibernate uses `ddl-auto: validate`; the initial migration creates the job table and adds the two renderer columns without dropping existing job rows. Back up the database before deployment.
+
+Render free services use ephemeral local storage and may sleep or restart. Generated MP4s can disappear on restart. The free CPU instance is not a durable production render queue; add persistent object storage and a dedicated worker before public launch. Never commit credentials or provider keys.

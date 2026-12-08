@@ -3,10 +3,13 @@ package com.riksdo.backend.jobs;
 import java.time.Instant;
 import java.util.UUID;
 
-public record VideoJobResponse(UUID jobId, String status, String prompt, String language,
-    String sourceType, Instant createdAt, String outputUrl, String errorMessage) {
+public record VideoJobResponse(
+    UUID jobId, String status, String prompt, String language, String sourceType,
+    Instant createdAt, String videoUrl, String errorMessage
+) {
     public static VideoJobResponse from(VideoJob job) {
         return new VideoJobResponse(job.getId(), job.getStatus().name(), job.getPrompt(),
-            job.getLanguage(), job.getSourceType(), job.getCreatedAt(), job.getOutputUrl(), job.getErrorMessage());
+            job.getLanguage(), job.getSourceType(), job.getCreatedAt(),
+            job.getVideoUrl(), job.getErrorMessage());
     }
 }
