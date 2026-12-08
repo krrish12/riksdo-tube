@@ -82,7 +82,8 @@ def run_job(job):
             if status.get("completed"):
                 video = find_video_output(item)
                 content = comfy_download(video)
-                filename = job_id + ".mp4"
+                suffix = Path(video["filename"]).suffix.lower() or ".mp4"
+                filename = job_id + suffix
                 target = OUTPUT_DIR / filename
                 target.write_bytes(content)
                 public_url = PUBLIC_BASE + "/" + filename
