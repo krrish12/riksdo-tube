@@ -16,7 +16,7 @@ This agent runs on a computer you control, polls the hosted RIKSDO backend over 
 2. In ComfyUI, export the workflow using **Save (API Format)**. Place the JSON file in this folder as `workflow_api.json`.
 3. Open the exported JSON and find the node that contains the main text prompt. Note its node ID and input field name.
 4. Copy `.env.example` to `.env` and fill in the backend URL, renderer token, workflow path, prompt node ID/input, and the public HTTPS base URL for your output tunnel.
-5. In Render environment settings, set `RIKSDO_RENDERER_TOKEN` to the same long random secret. Never commit the real token.
+5. In Render environment settings, set `RIKSDO_RENDERER_TOKEN` to the same long random secret and set `RIKSDO_RENDERER_MODE=external`. This disables the backend's competing local FFmpeg worker so the ComfyUI agent can claim queued jobs. Never commit the real token.
 6. Configure a tunnel to forward a public HTTPS hostname to `http://localhost:8765`. Set that hostname as `RIKSDO_PUBLIC_OUTPUT_BASE_URL`.
 7. Start ComfyUI, then run the agent from this directory:
 

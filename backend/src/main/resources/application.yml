@@ -29,6 +29,8 @@ management:
       show-details: never
 riksdo:
   renderer:
+    mode: ${RIKSDO_RENDERER_MODE:local}
+    token: ${RIKSDO_RENDERER_TOKEN:}
     ffmpeg-path: ${FFMPEG_PATH:ffmpeg}
     output-dir: ${VIDEO_OUTPUT_DIR:/tmp/riksdo-generated}
     public-base-url: ${PUBLIC_BASE_URL:https://riksdo-tube-1.onrender.com}
