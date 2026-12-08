@@ -38,6 +38,15 @@ public class VideoJob {
         errorMessage = null;
     }
 
+    /** Re-queues work left PROCESSING when the previous application instance stopped. */
+    public void requeueAfterRestart() {
+        if (status != VideoJobStatus.PROCESSING) {
+            throw new IllegalStateException("Only processing jobs can be recovered after restart");
+        }
+        status = VideoJobStatus.QUEUED;
+        errorMessage = null;
+    }
+
     public void markCompleted(String videoUrl) {
         if (status != VideoJobStatus.PROCESSING) {
             throw new IllegalStateException("Only processing jobs can be completed");
