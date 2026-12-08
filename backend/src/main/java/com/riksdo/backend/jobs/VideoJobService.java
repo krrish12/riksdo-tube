@@ -2,6 +2,7 @@ package com.riksdo.backend.jobs;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -32,5 +33,12 @@ public class VideoJobService {
     public VideoJobResponse get(UUID id) {
         return repository.findById(id).map(VideoJobResponse::from)
             .orElseThrow(() -> new VideoJobNotFoundException(id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<VideoJobResponse> getRecent() {
+        return repository.findTop50ByOrderByCreatedAtDesc().stream()
+            .map(VideoJobResponse::from)
+            .toList();
     }
 }
