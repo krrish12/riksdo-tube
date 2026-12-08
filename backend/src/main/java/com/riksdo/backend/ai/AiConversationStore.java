@@ -21,19 +21,19 @@ public class AiConversationStore {
     }
 
     @Transactional
-    public PreparedAiChat prepareChat(AiChatRequest request) {
+    public PreparedAiChat prepareChat(AiChatRequest request, UUID ownerId) {
         UUID conversationId = request.conversationId();
         if (conversationId == null) {
             conversationId = UUID.randomUUID();
-            jdbc.update("INSERT INTO ai_conversations (id) VALUES (?)", conversationId);
+            jdbc.update("INSERT INTO ai_conversations (id, owner_id) VALUES (?, ?)", conversationId, ownerId);
         } else {
-            // The Android client creates a random UUID before the first request so it can
-            // recover/retry even if model inference fails before a response is returned.
-            jdbc.update(
-                "INSERT INTO ai_conversations (id) VALUES (?) ON CONFLICT (id) DO NOTHING",
-                conversationId);
-            jdbc.update(
-                "UPDATE ai_conversations SET updated_at = NOW() WHERE id = ?", conversationId);
+            jdbc.update("""
+                INSERT INTO ai_conversations (id, owner_id) VALUES (?, ?)
+                ON CONFLICT (id) DO NOTHING
+                """, conversationId, ownerId);
+            requireOwned(conversationId, ownerId);
+            jdbc.update("UPDATE ai_conversations SET updated_at = NOW() WHERE id = ? AND owner_id = ?",
+                conversationId, ownerId);
         }
         jdbc.update(
             "INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'user', ?)",
@@ -42,13 +42,8 @@ public class AiConversationStore {
     }
 
     @Transactional
-    public PreparedAiChat prepareRetry(UUID conversationId) {
-        Boolean exists = jdbc.queryForObject(
-            "SELECT EXISTS (SELECT 1 FROM ai_conversations WHERE id = ?)",
-            Boolean.class, conversationId);
-        if (!Boolean.TRUE.equals(exists)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation not found");
-        }
+    public PreparedAiChat prepareRetry(UUID conversationId, UUID ownerId) {
+        requireOwned(conversationId, ownerId);
         List<String> latestRoles = jdbc.query(
             "SELECT role FROM ai_messages WHERE conversation_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
             (rs, rowNum) -> rs.getString("role"), conversationId);
@@ -57,8 +52,6 @@ public class AiConversationStore {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "There is no unanswered user message to retry");
         }
 
-        // Only one worker may own a retry at a time. A 30-minute lease allows a
-        // crashed worker's claim to be recovered without permitting normal duplicates.
         int claimed = jdbc.update("""
             INSERT INTO ai_retry_claims (conversation_id, claimed_at)
             VALUES (?, NOW())
@@ -70,6 +63,15 @@ public class AiConversationStore {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A retry is already in progress");
         }
         return preparedContext(conversationId);
+    }
+
+    private void requireOwned(UUID conversationId, UUID ownerId) {
+        Boolean exists = jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM ai_conversations WHERE id = ? AND owner_id = ?)",
+            Boolean.class, conversationId, ownerId);
+        if (!Boolean.TRUE.equals(exists)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation not found");
+        }
     }
 
     private PreparedAiChat preparedContext(UUID conversationId) {
@@ -89,17 +91,17 @@ public class AiConversationStore {
     }
 
     @Transactional
-    public void appendAssistant(UUID conversationId, String response) {
-        jdbc.update(
-            "INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'assistant', ?)",
-            conversationId, response);
+    public void appendAssistant(UUID conversationId, UUID ownerId, String response) {
+        int inserted = jdbc.update("""
+            INSERT INTO ai_messages (conversation_id, role, content)
+            SELECT id, 'assistant', ? FROM ai_conversations WHERE id = ? AND owner_id = ?
+            """, response, conversationId, ownerId);
+        if (inserted == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation not found");
     }
 
     @Transactional
-    public void completeRetry(UUID conversationId, String response) {
-        jdbc.update(
-            "INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'assistant', ?)",
-            conversationId, response);
+    public void completeRetry(UUID conversationId, UUID ownerId, String response) {
+        appendAssistant(conversationId, ownerId, response);
         jdbc.update("DELETE FROM ai_retry_claims WHERE conversation_id = ?", conversationId);
     }
 
@@ -109,22 +111,16 @@ public class AiConversationStore {
     }
 
     @Transactional(readOnly = true)
-    public AiConversationResponse getConversation(UUID conversationId) {
-        Boolean exists = jdbc.queryForObject(
-            "SELECT EXISTS (SELECT 1 FROM ai_conversations WHERE id = ?)",
-            Boolean.class, conversationId);
-        if (!Boolean.TRUE.equals(exists)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation not found");
-        }
+    public AiConversationResponse getConversation(UUID conversationId, UUID ownerId) {
+        requireOwned(conversationId, ownerId);
         List<AiMessage> messages = jdbc.query(
             "SELECT role, content FROM ai_messages WHERE conversation_id = ? ORDER BY created_at, id",
-            (rs, rowNum) -> new AiMessage(rs.getString("role"), rs.getString("content")),
-            conversationId);
+            (rs, rowNum) -> new AiMessage(rs.getString("role"), rs.getString("content")), conversationId);
         return new AiConversationResponse(conversationId, messages);
     }
 
     @Transactional
-    public void deleteConversation(UUID conversationId) {
-        jdbc.update("DELETE FROM ai_conversations WHERE id = ?", conversationId);
+    public void deleteConversation(UUID conversationId, UUID ownerId) {
+        jdbc.update("DELETE FROM ai_conversations WHERE id = ? AND owner_id = ?", conversationId, ownerId);
     }
 }
