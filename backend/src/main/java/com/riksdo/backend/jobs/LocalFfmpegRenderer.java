@@ -23,7 +23,7 @@ public class LocalFfmpegRenderer {
     private final String ffmpegPath;
     private final Path outputDir;
     @Value("${riksdo.renderer.tts-path:espeak-ng}")
-    private String ttsPath;
+    private String ttsPath = "espeak-ng";
 
     public LocalFfmpegRenderer(
             @Value("${riksdo.renderer.ffmpeg-path:ffmpeg}") String ffmpegPath,
