@@ -10,3 +10,5 @@ CREATE TABLE IF NOT EXISTS video_jobs (
     error_message VARCHAR(1000)
 );
 CREATE INDEX IF NOT EXISTS idx_video_jobs_created_at ON video_jobs (created_at DESC);
+ALTER TABLE video_jobs ADD COLUMN IF NOT EXISTS video_url VARCHAR(2048);
+ALTER TABLE video_jobs ADD COLUMN IF NOT EXISTS error_message VARCHAR(1000);
