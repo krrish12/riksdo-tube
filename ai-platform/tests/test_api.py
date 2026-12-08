@@ -45,13 +45,13 @@ def test_streaming_is_explicitly_rejected():
 def test_capabilities_are_truthful_and_worker_driven(monkeypatch):
     monkeypatch.delenv("RIKSDO_VIDEO_WORKER_URL", raising=False)
     payload = client.get("/capabilities").json()
-    assert payload["chat"]["status"] == "available"
+    assert payload["chat"]["status"] == "configured"
     assert payload["text_to_video"]["status"] == "unavailable"
     assert payload["text_to_video"]["worker_configured"] is False
     monkeypatch.setenv("RIKSDO_VIDEO_WORKER_URL", "http://video-worker:8080")
     payload = client.get("/capabilities").json()
-    assert payload["text_to_video"]["status"] == "available"
-    assert payload["text_to_video"]["worker_configured"] is True
+    assert payload["text_to_video"]["status"] == "configured"
+    assert payload["text_to_video"]["worker_configured"] is True\n    assert "depends on the worker" in payload["text_to_video"]["note"]
 
 def test_all_multimodal_capabilities_are_listed():
     payload = client.get("/capabilities").json()
