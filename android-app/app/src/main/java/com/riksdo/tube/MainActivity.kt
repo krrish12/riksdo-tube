@@ -222,8 +222,8 @@ private fun RiksdoApp() {
                         }
                     )
                     AppScreen.TEXT_CREATE -> CreateScreen(
-                        title = "Text to video",
-                        subtitle = "Describe the video you want to create.",
+                        title = "Basic storyboard video",
+                        subtitle = "Describe an idea. This creates animated storyboard cards, not AI-generated footage.",
                         prompt = prompt,
                         onPromptChange = { prompt = it },
                         submissionMessage = submissionMessage,
@@ -296,7 +296,7 @@ private fun AppHeader(onHome: () -> Unit, onHistory: () -> Unit, onLogout: () ->
         TextButton(onClick = onHome) {
             Column {
                 Text("RIKSDO", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                Text("T U B E  ·  AI VIDEO STUDIO", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("T U B E  ·  VIDEO STUDIO", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -322,7 +322,7 @@ private fun HomeScreen(
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Your imagination,\nin motion.", color = Color.White, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
-            Text("Turn a simple idea or image into your next video.", color = Muted, fontSize = 14.sp)
+            Text("Plan a video from a prompt. Basic storyboard rendering is available; AI-generated footage is not connected yet.", color = Muted, fontSize = 14.sp)
         }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF131827)), shape = RoundedCornerShape(16.dp)) {
             Row(
@@ -346,7 +346,7 @@ private fun HomeScreen(
                 Text("START CREATING", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Button(onClick = onText, modifier = Modifier.fillMaxWidth()) {
                     androidx.compose.material3.Icon(Icons.Default.Add, contentDescription = null)
-                    Text("  Create from a text prompt")
+                    Text("  Create a basic storyboard video")
                 }
                 OutlinedButton(onClick = onImage, modifier = Modifier.fillMaxWidth()) {
                     androidx.compose.material3.Icon(Icons.Default.Collections, contentDescription = null)
@@ -358,7 +358,7 @@ private fun HomeScreen(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FeatureCard("Text to video", "Start with an idea", Modifier.weight(1f)) {
+            FeatureCard("Basic storyboard", "FFmpeg • not AI footage", Modifier.weight(1f)) {
                 androidx.compose.material3.Icon(Icons.Default.Movie, contentDescription = null, tint = Cyan)
             }
             FeatureCard("Image to video", "Bring images to life", Modifier.weight(1f)) {
@@ -460,11 +460,11 @@ private fun CreateScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             androidx.compose.material3.Icon(Icons.Default.PlayCircle, contentDescription = null)
-            Text("  Prepare generation")
+            Text("  Create storyboard video")
         }
         Text(
             if (onChooseImage == null) {
-                "Your text request is submitted to the RIKSDO backend and saved as a job. Video rendering is a separate backend milestone."
+                "This creates a basic FFmpeg storyboard MP4. Real prompt-to-video generation is unavailable until a compatible GPU worker is connected."
             } else {
                 "Image upload is not connected yet. This screen selects an image locally but does not upload it to the server."
             },
@@ -493,7 +493,7 @@ private fun HistoryScreen(
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.Icon(Icons.Default.Movie, contentDescription = null, tint = Violet)
                     Text("No server projects yet", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("Submit a text-to-video request to create a backend job.", color = Muted, fontSize = 12.sp)
+                    Text("Create a basic storyboard video to add a backend job.", color = Muted, fontSize = 12.sp)
                 }
             }
         } else {
@@ -508,7 +508,7 @@ private fun HistoryScreen(
                                 val videoUri = if (videoPath.startsWith("http")) videoPath
                                     else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + videoPath
                                 uriHandler.openUri(videoUri)
-                            }) { Text("Open generated MP4") }
+                            }) { Text("Open storyboard MP4") }
                         }
                         item.errorMessage?.let { Text(it, color = Color(0xFFFFA6A6), fontSize = 11.sp) }
                     }
