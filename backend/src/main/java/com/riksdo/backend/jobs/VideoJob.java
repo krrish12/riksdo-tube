@@ -19,30 +19,42 @@ public class VideoJob {
     @Column(length = 1000) private String errorMessage;
 
     protected VideoJob() {}
+
     public VideoJob(String prompt, String language, String sourceType, String imageUrl) {
-        this.id = UUID.randomUUID(); this.prompt = prompt; this.language = language;
-        this.sourceType = sourceType; this.imageUrl = imageUrl;
-        this.status = VideoJobStatus.QUEUED; this.createdAt = Instant.now();
-    }
-    public void markProcessing() {
-        if (status != VideoJobStatus.QUEUED) throw new IllegalStateException("Only queued jobs can be claimed");
-        status = VideoJobStatus.PROCESSING; errorMessage = null;
-    }
-    public void markCompleted(String outputUrl) {
-        if (status != VideoJobStatus.PROCESSING) throw new IllegalStateException("Only processing jobs can be completed");
-        this.outputUrl = outputUrl; this.errorMessage = null; this.status = VideoJobStatus.COMPLETED; this.completedAt = Instant.now();
-    }
-    public void markFailed(String message) {
-        if (status != VideoJobStatus.PROCESSING) throw new IllegalStateException("Only processing jobs can fail");
-        this.errorMessage = message == null || message.isBlank() ? "Local renderer failed" : message.substring(0, Math.min(message.length(), 1000));
-        this.status = VideoJobStatus.FAILED; this.completedAt = Instant.now();
+        this.id = UUID.randomUUID();
+        this.prompt = prompt;
+        this.language = language;
+        this.sourceType = sourceType;
+        this.imageUrl = imageUrl;
+        this.status = VideoJobStatus.QUEUED;
+        this.createdAt = Instant.now();
     }
 
-    public void markProcessing() { this.status = VideoJobStatus.PROCESSING; this.errorMessage = null; }
-    public void markCompleted(String videoUrl) { this.status = VideoJobStatus.COMPLETED; this.videoUrl = videoUrl; }
+    public void markProcessing() {
+        if (status != VideoJobStatus.QUEUED) {
+            throw new IllegalStateException("Only queued jobs can be claimed");
+        }
+        status = VideoJobStatus.PROCESSING;
+        errorMessage = null;
+    }
+
+    public void markCompleted(String videoUrl) {
+        if (status != VideoJobStatus.PROCESSING) {
+            throw new IllegalStateException("Only processing jobs can be completed");
+        }
+        this.videoUrl = videoUrl;
+        this.errorMessage = null;
+        this.status = VideoJobStatus.COMPLETED;
+    }
+
     public void markFailed(String message) {
+        if (status != VideoJobStatus.PROCESSING && status != VideoJobStatus.QUEUED) {
+            throw new IllegalStateException("Only queued or processing jobs can fail");
+        }
+        this.errorMessage = message == null || message.isBlank()
+                ? "Video rendering failed"
+                : message.substring(0, Math.min(message.length(), 1000));
         this.status = VideoJobStatus.FAILED;
-        this.errorMessage = message == null ? "Video rendering failed" : message.substring(0, Math.min(message.length(), 1000));
     }
 
     public UUID getId() { return id; }
