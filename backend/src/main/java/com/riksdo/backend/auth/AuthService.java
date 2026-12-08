@@ -43,7 +43,7 @@ public class AuthService {
         return createSession(userId, email);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthDtos.AuthResponse login(AuthDtos.Credentials credentials) {
         String email = normalize(credentials.email());
         String emailHash = hash(email);
