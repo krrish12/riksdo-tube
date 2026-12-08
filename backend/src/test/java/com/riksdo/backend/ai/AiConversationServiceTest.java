@@ -97,6 +97,6 @@ class AiConversationServiceTest {
         }
 
         verify(store).prepareChat(request, ownerId);
-        verify(store, never()).appendAssistant(any(), anyString());
+        verify(store, never()).appendAssistant(any(), any(), anyString());
     }
 }
