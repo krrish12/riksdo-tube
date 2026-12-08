@@ -27,4 +27,10 @@ public class AiChatController {
     public AiConversationResponse getConversation(@PathVariable UUID conversationId) {
         return conversations.getConversation(conversationId);
     }
+
+    @DeleteMapping("/chat/{conversationId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteConversation(@PathVariable UUID conversationId) {
+        conversations.deleteConversation(conversationId);
+    }
 }
