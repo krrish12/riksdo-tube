@@ -41,6 +41,26 @@ data class AiChatRequest(val message: String, val conversationId: String? = null
 data class AiChatResponse(val conversationId: String, val model: String, val response: String)
 data class AiMessageDto(val role: String, val content: String)
 data class AiConversationResponse(val conversationId: String, val messages: List<AiMessageDto>)
+data class AiCapabilityDto(
+    val status: String,
+    val candidate: String? = null,
+    val description: String? = null,
+    val worker_configured: Boolean? = null
+)
+data class AiCapabilitiesResponse(
+    val chat: AiCapabilityDto,
+    val vision: AiCapabilityDto,
+    val speech_to_text: AiCapabilityDto,
+    val text_to_speech: AiCapabilityDto,
+    val text_to_video: AiCapabilityDto,
+    val image_to_video: AiCapabilityDto
+)
+data class AiMediaTaskRequest(
+    val prompt: String? = null,
+    val language: String? = null,
+    val input_url: String? = null,
+    val options: Map<String, String> = emptyMap()
+)
 
 interface RiksdoApi {
     @POST("api/v1/auth/register")
@@ -60,6 +80,12 @@ interface RiksdoApi {
 
     @GET("api/v1/video-jobs/{jobId}")
     suspend fun getVideoJob(@Path("jobId") jobId: String): VideoJobResponse
+
+    @GET("api/v1/ai/capabilities")
+    suspend fun getAiCapabilities(): AiCapabilitiesResponse
+
+    @POST("api/v1/ai/media/{modality}")
+    suspend fun generateAiMedia(@Path("modality") modality: String, @Body request: AiMediaTaskRequest): Map<String, Any>
 
     @POST("api/v1/ai/chat")
     suspend fun chat(@Body request: AiChatRequest): AiChatResponse
