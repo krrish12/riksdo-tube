@@ -29,14 +29,17 @@ public class AuthService {
     @Transactional
     public AuthDtos.AuthResponse register(AuthDtos.Credentials credentials) {
         String email = normalize(credentials.email());
-        Boolean exists = jdbc.queryForObject(
-            "SELECT EXISTS (SELECT 1 FROM app_users WHERE email = ?)", Boolean.class, email);
-        if (Boolean.TRUE.equals(exists)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
+        if (credentials.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password is too long when encoded");
         }
         UUID userId = UUID.randomUUID();
-        jdbc.update("INSERT INTO app_users (id, email, password_hash) VALUES (?, ?, ?)",
-            userId, email, passwords.encode(credentials.password()));
+        int inserted = jdbc.update("""
+            INSERT INTO app_users (id, email, password_hash) VALUES (?, ?, ?)
+            ON CONFLICT (email) DO NOTHING
+            """, userId, email, passwords.encode(credentials.password()));
+        if (inserted == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
+        }
         return createSession(userId, email);
     }
 
@@ -46,7 +49,9 @@ public class AuthService {
         List<UserRow> users = jdbc.query(
             "SELECT id, password_hash FROM app_users WHERE email = ?",
             (rs, row) -> new UserRow(rs.getObject("id", UUID.class), rs.getString("password_hash")), email);
-        if (users.isEmpty() || !passwords.matches(credentials.password(), users.get(0).passwordHash())) {
+        if (users.isEmpty()
+            || credentials.password().getBytes(StandardCharsets.UTF_8).length > 72
+            || !passwords.matches(credentials.password(), users.get(0).passwordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
         return createSession(users.get(0).id(), email);
