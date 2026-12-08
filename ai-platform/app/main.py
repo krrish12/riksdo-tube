@@ -58,9 +58,13 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         }
 
     @app.get("/capabilities")
-    async def capabilities():
+    async def capabilities(request: Request):
         return {
-            "chat": {"status": "available", "model": MODEL_ID, "api": "/v1/chat/completions"},
+            "chat": {
+                "status": "available" if request.app.state.api_key else "disabled",
+                "model": MODEL_ID,
+                "api": "/v1/chat/completions",
+            },
             "vision": {"status": "planned", "candidate": "Qwen/Qwen3-VL-2B-Instruct"},
             "speech": {"status": "planned", "candidate": "Whisper"},
             "text_to_video": {
