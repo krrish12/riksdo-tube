@@ -39,7 +39,9 @@ public class LocalFfmpegRenderer {
             String filter = "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:"
                     + "textfile=" + textFile + ":fontcolor=white:fontsize=42:"
                     + "line_spacing=18:x=(w-text_w)/2:y=(h-text_h)/2:"
-                    + "box=1:boxcolor=black@0.38:boxborderw=28";
+                    + "box=1:boxcolor=black@0.38:boxborderw=28,"
+                    + "zoompan=z='min(zoom+0.0005,1.05)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1280x720:fps=24,"
+                    + "fade=t=in:st=0:d=0.35,fade=t=out:st=4.65:d=0.35";
             run(List.of(ffmpegPath, "-y", "-f", "lavfi", "-i",
                     "color=c=" + (i == 0 ? "0x17162C" : i == 1 ? "0x123047" : "0x20203A") + ":s=1280x720:r=24:d=5",
                     "-vf", filter, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an",
