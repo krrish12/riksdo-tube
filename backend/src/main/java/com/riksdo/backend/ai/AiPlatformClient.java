@@ -1,0 +1,58 @@
+package com.riksdo.backend.ai;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+
+import java.util.List;
+import java.util.Map;
+
+@Component
+@ConditionalOnProperty(prefix = "riksdo.ai", name = "enabled", havingValue = "true")
+public class AiPlatformClient {
+    private final RestClient client;
+    private final String model;
+
+    public AiPlatformClient(RestClient.Builder builder,
+            @Value("${riksdo.ai.base-url:http://localhost:8090}") String baseUrl,
+            @Value("${riksdo.ai.model:Qwen/Qwen3-0.6B}") String model) {
+        this.client = builder.baseUrl(baseUrl).build();
+        this.model = model;
+    }
+
+    @SuppressWarnings("unchecked")
+    public AiChatResponse chat(AiChatRequest request) {
+        Map<String, Object> payload = Map.of(
+            "model", model,
+            "messages", List.of(Map.of("role", "user", "content", request.message())),
+            "max_tokens", 256,
+            "temperature", 0.7
+        );
+        try {
+            Map<String, Object> result = client.post()
+                .uri("/v1/chat/completions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(payload)
+                .retrieve()
+                .body(Map.class);
+            if (result == null || !(result.get("choices") instanceof List<?> choices) || choices.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned no response");
+            }
+            Map<String, Object> first = (Map<String, Object>) choices.get(0);
+            Map<String, Object> message = (Map<String, Object>) first.get("message");
+            Object content = message == null ? null : message.get("content");
+            if (!(content instanceof String answer) || answer.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned an empty response");
+            }
+            return new AiChatResponse(String.valueOf(result.getOrDefault("model", model)), answer);
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "RIKSDO AI service is unavailable", exception);
+        }
+    }
+}
