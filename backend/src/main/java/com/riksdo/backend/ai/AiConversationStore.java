@@ -55,6 +55,19 @@ public class AiConversationStore {
         if (!"user".equals(latestRole)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "There is no unanswered user message to retry");
         }
+
+        // Only one worker may own a retry at a time. A 30-minute lease allows a
+        // crashed worker's claim to be recovered without permitting normal duplicates.
+        int claimed = jdbc.update("""
+            INSERT INTO ai_retry_claims (conversation_id, claimed_at)
+            VALUES (?, NOW())
+            ON CONFLICT (conversation_id) DO UPDATE
+                SET claimed_at = NOW()
+                WHERE ai_retry_claims.claimed_at < NOW() - INTERVAL '30 minutes'
+            """, conversationId);
+        if (claimed == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A retry is already in progress");
+        }
         return preparedContext(conversationId);
     }
 
@@ -79,6 +92,19 @@ public class AiConversationStore {
         jdbc.update(
             "INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'assistant', ?)",
             conversationId, response);
+    }
+
+    @Transactional
+    public void completeRetry(UUID conversationId, String response) {
+        jdbc.update(
+            "INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'assistant', ?)",
+            conversationId, response);
+        jdbc.update("DELETE FROM ai_retry_claims WHERE conversation_id = ?", conversationId);
+    }
+
+    @Transactional
+    public void releaseRetry(UUID conversationId) {
+        jdbc.update("DELETE FROM ai_retry_claims WHERE conversation_id = ?", conversationId);
     }
 
     @Transactional(readOnly = true)
