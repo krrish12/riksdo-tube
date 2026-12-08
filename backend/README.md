@@ -24,11 +24,12 @@ Renderer endpoints require `Authorization: Bearer <RIKSDO_RENDERER_TOKEN>`. Conf
 {"prompt":"A sunrise over a quiet lake","language":"English","sourceType":"TEXT","imageUrl":null}
 ```
 
-Text jobs render a 15-second, 1280x720 H.264 MP4 from three branded storyboard cards. This is deterministic video composition, **not generative AI**. Image jobs are not rendered yet; a secure upload/storage path is required first.
+Text jobs render a 15-second, 640x360 H.264 MP4 from three animated storyboard cards and add locally synthesized spoken narration with eSpeak NG. No cloud AI, stock-footage provider, subscription, or API key is required. Scene planning and visual composition are deterministic; this is AI-assisted local video composition, **not original generative-AI footage**. eSpeak NG may fall back to English when a requested language voice is unavailable. Image jobs are not rendered yet; a secure upload/storage path is required first.
 
 ## Configuration
 - `FFMPEG_PATH` — executable (default `ffmpeg`)
 - `VIDEO_OUTPUT_DIR` — output directory (default `/tmp/riksdo-generated`)
+- `RIKSDO_RENDERER_TTS_PATH` — eSpeak NG executable (default `espeak-ng`; offline, no API key)
 
 Flyway owns schema changes. Hibernate uses `ddl-auto: validate`; the initial migration creates the job table and adds the two renderer columns without dropping existing job rows. Back up the database before deployment.
 
