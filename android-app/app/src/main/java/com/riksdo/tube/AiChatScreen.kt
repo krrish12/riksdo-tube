@@ -43,6 +43,7 @@ fun AiChatScreen(onBack: () -> Unit) {
     var conversationId by remember { mutableStateOf(preferences.getString("conversation_id", null)) }
     var draft by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var retryAvailable by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Ask RIKSDO AI a question.") }
     val scope = rememberCoroutineScope()
 
@@ -75,14 +76,17 @@ fun AiChatScreen(onBack: () -> Unit) {
                     conversationId = answer.conversationId
                     preferences.edit().putString("conversation_id", answer.conversationId).apply()
                     messages.add(AiChatLine(false, answer.response))
+                    retryAvailable = false
                     status = "Response from model: ${answer.model}"
                 } catch (error: HttpException) {
+                    retryAvailable = conversationId != null
                     status = when (error.code()) {
                         404 -> "AI endpoint or saved conversation was not found. Start a new chat."
                         503 -> "AI service is disabled or unavailable. Enable it after deploying the model."
                         else -> "AI request failed (HTTP ${error.code()}). Please retry."
                     }
                 } catch (_: Exception) {
+                    retryAvailable = conversationId != null
                     status = "Could not reach RIKSDO AI. Check the backend connection and try again."
                 } finally {
                     loading = false
@@ -137,6 +141,35 @@ fun AiChatScreen(onBack: () -> Unit) {
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { sendMessage() })
         )
+        if (retryAvailable && conversationId != null) {
+            Button(
+                onClick = {
+                    val savedId = conversationId
+                    if (savedId != null && !loading) {
+                        loading = true
+                        status = "Retrying the unanswered message…"
+                        scope.launch {
+                            try {
+                                val answer = RiksdoApiClient.service.retryAiConversation(savedId)
+                                messages.add(AiChatLine(false, answer.response))
+                                retryAvailable = false
+                                status = "Response from model: ${answer.model}"
+                            } catch (error: HttpException) {
+                                status = "Retry failed (HTTP ${error.code()}). You can try again."
+                            } catch (_: Exception) {
+                                status = "Retry could not reach RIKSDO AI. Check the connection and try again."
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    }
+                },
+                enabled = !loading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (loading) "Retrying…" else "Retry last unanswered message")
+            }
+        }
         Button(
             onClick = { sendMessage() },
             enabled = draft.isNotBlank() && !loading,
