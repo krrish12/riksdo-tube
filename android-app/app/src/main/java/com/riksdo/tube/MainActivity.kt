@@ -1,6 +1,7 @@
 package com.riksdo.tube
 
 import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,14 +48,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.riksdo.tube.data.CreateVideoJobRequest
 import com.riksdo.tube.data.RiksdoApiClient
+import com.riksdo.tube.data.VideoJobResponse
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalUriHandler
 
 private val Ink = Color(0xFF090B16)
 private val Panel = Color(0xFF171B2B)
@@ -108,7 +113,33 @@ private fun RiksdoApp() {
     var submissionMessage by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
-    val history = remember { mutableStateListOf<String>() }
+    val history = remember { mutableStateListOf<VideoJobResponse>() }
+    var backendStatus by remember { mutableStateOf("CHECKING") }
+    var historyMessage by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        backendStatus = try {
+            RiksdoApiClient.service.getHealth().status.uppercase()
+        } catch (_: Exception) {
+            "OFFLINE"
+        }
+    }
+
+    val refreshHistory: () -> Unit = {
+        scope.launch {
+            historyMessage = "Loading projects from backend…"
+            try {
+                val updatedJobs = history.toList().map { job ->
+                    RiksdoApiClient.service.getVideoJob(job.jobId)
+                }
+                history.clear()
+                history.addAll(updatedJobs)
+                historyMessage = if (updatedJobs.isEmpty()) "No submitted projects in this session yet." else "Updated ${updatedJobs.size} job statuses from backend."
+            } catch (_: Exception) {
+                historyMessage = "Could not refresh job status. Check your internet connection and backend."
+            }
+        }
+    }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -120,7 +151,7 @@ private fun RiksdoApp() {
                 .fillMaxSize()
                 .background(Brush.verticalGradient(listOf(Color(0xFF17162C), Ink, Color(0xFF080A12))))
         ) {
-            AppHeader(onHome = { screen = AppScreen.HOME }, onHistory = { screen = AppScreen.HISTORY })
+            AppHeader(onHome = { screen = AppScreen.HOME }, onHistory = { screen = AppScreen.HISTORY; refreshHistory() })
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -132,8 +163,18 @@ private fun RiksdoApp() {
                     AppScreen.HOME -> HomeScreen(
                         onText = { prompt = ""; screen = AppScreen.TEXT_CREATE },
                         onImage = { prompt = ""; screen = AppScreen.IMAGE_CREATE },
-                        onHistory = { screen = AppScreen.HISTORY },
-                        language = selectedLanguage
+                        onHistory = { screen = AppScreen.HISTORY; refreshHistory() },
+                        language = selectedLanguage,
+                        backendStatus = backendStatus,
+                        onCheckBackend = {
+                            scope.launch {
+                                backendStatus = try {
+                                    RiksdoApiClient.service.getHealth().status.uppercase()
+                                } catch (_: Exception) {
+                                    "OFFLINE"
+                                }
+                            }
+                        }
                     )
                     AppScreen.TEXT_CREATE -> CreateScreen(
                         title = "Text to video",
@@ -153,7 +194,7 @@ private fun RiksdoApp() {
                                         val result = RiksdoApiClient.service.createVideoJob(
                                             CreateVideoJobRequest(prompt.trim(), selectedLanguage, "TEXT")
                                         )
-                                        history.add(0, "Text • $selectedLanguage • ${prompt.trim()}")
+                                        history.add(0, result)
                                         submissionMessage = "Job accepted: ${result.jobId} • ${result.status}"
                                         screen = AppScreen.HISTORY
                                     } catch (error: Exception) {
@@ -176,15 +217,15 @@ private fun RiksdoApp() {
                         onChooseImage = { imagePicker.launch("image/*") },
                         onGenerate = {
                             if (selectedImage != null && prompt.isNotBlank()) {
-                                submissionMessage = "Image upload is not connected yet. This request remains a local draft."
-                                history.add(0, "Image • $selectedLanguage • ${prompt.trim()}")
-                                screen = AppScreen.HISTORY
+                                submissionMessage = "Image upload is not connected yet. No image job was sent to the backend."
                             }
                         },
                         onBack = { screen = AppScreen.HOME }
                     )
                     AppScreen.HISTORY -> HistoryScreen(
                         items = history,
+                        message = historyMessage,
+                        onRefresh = refreshHistory,
                         onCreate = { screen = AppScreen.HOME }
                     )
                 }
@@ -192,7 +233,7 @@ private fun RiksdoApp() {
             BottomBar(
                 current = screen,
                 onHome = { screen = AppScreen.HOME },
-                onHistory = { screen = AppScreen.HISTORY }
+                onHistory = { screen = AppScreen.HISTORY; refreshHistory() }
             )
         }
     }
@@ -223,12 +264,27 @@ private fun HomeScreen(
     onText: () -> Unit,
     onImage: () -> Unit,
     onHistory: () -> Unit,
-    language: String
+    language: String,
+    backendStatus: String,
+    onCheckBackend: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Your imagination,\nin motion.", color = Color.White, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
             Text("Turn a simple idea or image into your next video.", color = Muted, fontSize = 14.sp)
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF131827)), shape = RoundedCornerShape(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("BACKEND CONNECTION", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(backendStatus, color = if (backendStatus == "UP") Cyan else Muted, fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(onClick = onCheckBackend) { Text("Test connection") }
+            }
         }
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -353,7 +409,11 @@ private fun CreateScreen(
             Text("  Prepare generation")
         }
         Text(
-            "Demo workflow only: this saves a local project entry. AI generation and backend submission will be connected in a later milestone.",
+            if (onChooseImage == null) {
+                "Your text request is submitted to the RIKSDO backend and saved as a job. Video rendering is a separate backend milestone."
+            } else {
+                "Image upload is not connected yet. This screen selects an image locally but does not upload it to the server."
+            },
             color = Muted,
             fontSize = 11.sp,
             lineHeight = 16.sp
@@ -362,25 +422,41 @@ private fun CreateScreen(
 }
 
 @Composable
-private fun HistoryScreen(items: List<String>, onCreate: () -> Unit) {
+private fun HistoryScreen(
+    items: List<VideoJobResponse>,
+    message: String,
+    onRefresh: () -> Unit,
+    onCreate: () -> Unit
+) {
+    val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Your projects", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Recent creation requests on this device.", color = Muted, fontSize = 13.sp)
+        Text("Requests submitted during this app session. Refresh to check their latest server status.", color = Muted, fontSize = 13.sp)
+        OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) { Text("Refresh from backend") }
+        if (message.isNotBlank()) Text(message, color = Cyan, fontSize = 12.sp)
         if (items.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.Icon(Icons.Default.Movie, contentDescription = null, tint = Violet)
-                    Text("No projects yet", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("Your saved creation requests will appear here.", color = Muted, fontSize = 12.sp)
+                    Text("No server projects yet", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Submit a text-to-video request to create a backend job.", color = Muted, fontSize = 12.sp)
                 }
             }
         } else {
             items.forEachIndexed { index, item ->
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("PROJECT ${items.size - index}", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(item, color = Color.White, fontSize = 13.sp)
-                        Text("Draft • Not submitted", color = Muted, fontSize = 11.sp)
+                        Text("${item.sourceType} JOB • ${items.size - index}", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(item.prompt, color = Color.White, fontSize = 13.sp)
+                        Text("${item.language} • ${item.status} • ${item.jobId}", color = Muted, fontSize = 11.sp)
+                        item.videoUrl?.let { videoPath ->
+                            TextButton(onClick = {
+                                val videoUri = if (videoPath.startsWith("http")) videoPath
+                                    else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + videoPath
+                                uriHandler.openUri(videoUri)
+                            }) { Text("Open generated MP4") }
+                        }
+                        item.errorMessage?.let { Text(it, color = Color(0xFFFFA6A6), fontSize = 11.sp) }
                     }
                 }
             }

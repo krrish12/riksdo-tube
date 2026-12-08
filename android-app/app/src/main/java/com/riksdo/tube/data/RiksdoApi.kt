@@ -1,7 +1,6 @@
 package com.riksdo.tube.data
 
 import com.riksdo.tube.BuildConfig
-
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
@@ -22,10 +21,17 @@ data class VideoJobResponse(
     val prompt: String,
     val language: String,
     val sourceType: String,
-    val createdAt: String
+    val createdAt: String,
+    val videoUrl: String? = null,
+    val errorMessage: String? = null
 )
 
+data class ApiHealthResponse(val status: String)
+
 interface RiksdoApi {
+    @GET("actuator/health")
+    suspend fun getHealth(): ApiHealthResponse
+
     @POST("api/v1/video-jobs")
     suspend fun createVideoJob(@Body request: CreateVideoJobRequest): VideoJobResponse
 
