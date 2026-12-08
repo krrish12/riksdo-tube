@@ -89,3 +89,12 @@ def test_capabilities_report_chat_disabled_without_service_key():
     unconfigured = TestClient(create_app(FakeEngine(), api_key=""))
     payload = unconfigured.get("/capabilities").json()
     assert payload["chat"]["status"] == "disabled"
+
+
+def test_chat_rejects_incorrect_bearer_token():
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": "Bearer definitely-wrong"},
+        json={"messages": [{"role": "user", "content": "Hello"}]},
+    )
+    assert response.status_code == 401
