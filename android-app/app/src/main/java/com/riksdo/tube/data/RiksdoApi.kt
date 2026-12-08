@@ -33,9 +33,6 @@ interface RiksdoApi {
     @POST("api/v1/video-jobs")
     suspend fun createVideoJob(@Body request: CreateVideoJobRequest): VideoJobResponse
 
-    @GET("api/v1/video-jobs")
-    suspend fun getRecentVideoJobs(): List<VideoJobResponse>
-
     @GET("api/v1/video-jobs/{jobId}")
     suspend fun getVideoJob(@Path("jobId") jobId: String): VideoJobResponse
 }
