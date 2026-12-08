@@ -1,12 +1,10 @@
 package com.riksdo.backend.jobs;
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.UUID;
-
 @Service
 public class VideoJobService {
     private final VideoJobRepository repository;
@@ -39,10 +37,25 @@ public class VideoJobService {
         });
         return VideoJobResponse.from(saved);
     }
-
     @Transactional(readOnly = true)
     public VideoJobResponse get(UUID id) {
-        return repository.findById(id).map(VideoJobResponse::from)
-            .orElseThrow(() -> new VideoJobNotFoundException(id));
+        return repository.findById(id).map(VideoJobResponse::from).orElseThrow(() -> new VideoJobNotFoundException(id));
+    }
+    @Transactional
+    public RendererJobPayload claimNext() {
+        return repository.findFirstByStatusAndSourceTypeOrderByCreatedAtAsc(VideoJobStatus.QUEUED, "TEXT").map(job -> {
+            job.markProcessing();
+            return RendererJobPayload.from(job);
+        }).orElse(null);
+    }
+    @Transactional
+    public void complete(UUID id, String outputUrl) {
+        VideoJob job = repository.findById(id).orElseThrow(() -> new VideoJobNotFoundException(id));
+        job.markCompleted(outputUrl);
+    }
+    @Transactional
+    public void fail(UUID id, String message) {
+        VideoJob job = repository.findById(id).orElseThrow(() -> new VideoJobNotFoundException(id));
+        job.markFailed(message);
     }
 }

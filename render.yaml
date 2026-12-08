@@ -28,6 +28,8 @@ services:
         fromDatabase:
           name: riksdo-tube-db
           property: password
+      - key: RIKSDO_RENDERER_TOKEN
+        sync: false
 
 databases:
   - name: riksdo-tube-db

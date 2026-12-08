@@ -1,51 +1,33 @@
-# Initial Generation API Contract
+# RIKSDO video job API
 
-This is a proposed contract for the Android/backend boundary. It is not yet connected to a live provider.
-
-## Create a generation job
-
+## Create a job
 `POST /api/v1/video-jobs`
 
-Example request:
-
 ```json
-{
-  "mode": "TEXT_TO_VIDEO",
-  "prompt": "A peaceful sunrise over a coastal village",
-  "language": "en",
-  "aspectRatio": "9:16",
-  "durationSeconds": 8
-}
+{"prompt":"A peaceful sunrise over a coastal village","language":"English","sourceType":"TEXT","imageUrl":null}
 ```
 
-For `IMAGE_TO_VIDEO`, the request will include an uploaded asset reference rather than a provider credential or a public provider URL.
+The response is HTTP 202 and includes `jobId`, `status`, prompt metadata, and nullable `outputUrl` and `errorMessage`.
 
-## Job response
-
-```json
-{
-  "jobId": "job_example",
-  "status": "QUEUED"
-}
-```
-
-## Job status
-
+## Read a job
 `GET /api/v1/video-jobs/{jobId}`
 
-Possible statuses:
+Statuses: `QUEUED`, `PROCESSING`, `COMPLETED`, `FAILED`. A completed job includes `outputUrl`; a failed job may include `errorMessage`.
 
-- `QUEUED`
-- `PROCESSING`
-- `COMPLETED`
-- `FAILED`
+## Local renderer protocol
 
-A completed response may include an app-accessible output URL. Provider request IDs and credentials must not be exposed to the client.
+All renderer routes require `Authorization: Bearer <RIKSDO_RENDERER_TOKEN>`. Never send this token to Android.
 
-## Security requirements
+- `GET /api/v1/renderer/jobs/next`: atomically claims the oldest queued TEXT job and changes it to PROCESSING; returns 204 if none exists.
+- `PUT /api/v1/renderer/jobs/{jobId}/complete`: JSON body `{"outputUrl":"https://.../job.mp4"}`; HTTPS required.
+- `PUT /api/v1/renderer/jobs/{jobId}/fail`: JSON body `{"message":"..."}`.
 
-- Authenticate users on the backend.
-- Authorize every job lookup against the owning user.
-- Validate uploaded media and enforce size limits.
-- Keep provider API keys in backend environment variables or a secret manager.
-- Apply rate limits, usage limits, and idempotency protection.
+The local agent polls the backend outbound, invokes ComfyUI on localhost, and serves generated files through a separately configured HTTPS tunnel. Do not expose the ComfyUI port publicly. The initial agent supports TEXT jobs only.
+
+## Security and operational limits
+
+- Keep the renderer token in Render environment variables and local untracked `.env`; never commit it or put it in the Android app.
+- The output URL is public to anyone who has the URL in this first version; private media authorization is not implemented.
+- The local GPU computer and agent must remain online during rendering.
+- A job claimed before an abrupt worker shutdown can remain PROCESSING; lease expiry/retry is a future hardening task.
+- Image upload, user authentication, quotas, and provider-independent media storage remain future work.

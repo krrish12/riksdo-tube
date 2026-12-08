@@ -18,7 +18,7 @@ The Docker image installs FFmpeg and DejaVu fonts automatically.
 - `GET /api/v1/video-jobs/{jobId}` — reads job status and video URL
 - `GET /api/v1/video-jobs/{jobId}/video` — streams the completed MP4
 
-Example request:
+Renderer endpoints require `Authorization: Bearer <RIKSDO_RENDERER_TOKEN>`. Configure the same long random secret in Render and the local agent. They return 503 until configured and 401 for invalid credentials. See [local-renderer setup](../local-renderer/README.md).
 
 ```json
 {"prompt":"A sunrise over a quiet lake","language":"English","sourceType":"TEXT","imageUrl":null}
