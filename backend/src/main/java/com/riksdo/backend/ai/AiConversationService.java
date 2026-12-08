@@ -76,4 +76,10 @@ public class AiConversationService {
             conversationId);
         return new AiConversationResponse(conversationId, messages);
     }
+
+    @Transactional
+    public void deleteConversation(UUID conversationId) {
+        // The V2 foreign key removes all messages atomically with their conversation.
+        jdbc.update("DELETE FROM ai_conversations WHERE id = ?", conversationId);
+    }
 }
