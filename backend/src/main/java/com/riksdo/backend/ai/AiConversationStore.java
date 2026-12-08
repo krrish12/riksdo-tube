@@ -27,11 +27,13 @@ public class AiConversationStore {
             conversationId = UUID.randomUUID();
             jdbc.update("INSERT INTO ai_conversations (id) VALUES (?)", conversationId);
         } else {
-            int updated = jdbc.update(
+            // The Android client creates a random UUID before the first request so it can
+            // recover/retry even if model inference fails before a response is returned.
+            jdbc.update(
+                "INSERT INTO ai_conversations (id) VALUES (?) ON CONFLICT (id) DO NOTHING",
+                conversationId);
+            jdbc.update(
                 "UPDATE ai_conversations SET updated_at = NOW() WHERE id = ?", conversationId);
-            if (updated == 0) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation not found");
-            }
         }
         jdbc.update(
             "INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'user', ?)",
