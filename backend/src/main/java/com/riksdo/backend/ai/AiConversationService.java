@@ -16,18 +16,18 @@ public class AiConversationService {
         this.aiPlatform = aiPlatform;
     }
 
-    public AiChatResponse chat(AiChatRequest request) {
-        PreparedAiChat prepared = conversations.prepareChat(request);
+    public AiChatResponse chat(AiChatRequest request, UUID ownerId) {
+        PreparedAiChat prepared = conversations.prepareChat(request, ownerId);
         AiChatResponse generated = aiPlatform.chat(prepared.messages());
-        conversations.appendAssistant(prepared.conversationId(), generated.response());
+        conversations.appendAssistant(prepared.conversationId(), ownerId, generated.response());
         return new AiChatResponse(prepared.conversationId(), generated.model(), generated.response());
     }
 
-    public AiChatResponse retry(UUID conversationId) {
-        PreparedAiChat prepared = conversations.prepareRetry(conversationId);
+    public AiChatResponse retry(UUID conversationId, UUID ownerId) {
+        PreparedAiChat prepared = conversations.prepareRetry(conversationId, ownerId);
         try {
             AiChatResponse generated = aiPlatform.chat(prepared.messages());
-            conversations.completeRetry(prepared.conversationId(), generated.response());
+            conversations.completeRetry(prepared.conversationId(), ownerId, generated.response());
             return new AiChatResponse(prepared.conversationId(), generated.model(), generated.response());
         } catch (RuntimeException exception) {
             conversations.releaseRetry(conversationId);
@@ -35,11 +35,11 @@ public class AiConversationService {
         }
     }
 
-    public AiConversationResponse getConversation(UUID conversationId) {
-        return conversations.getConversation(conversationId);
+    public AiConversationResponse getConversation(UUID conversationId, UUID ownerId) {
+        return conversations.getConversation(conversationId, ownerId);
     }
 
-    public void deleteConversation(UUID conversationId) {
-        conversations.deleteConversation(conversationId);
+    public void deleteConversation(UUID conversationId, UUID ownerId) {
+        conversations.deleteConversation(conversationId, ownerId);
     }
 }
