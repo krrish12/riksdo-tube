@@ -1,79 +1,67 @@
-# RIKSDO AI Platform — foundation
+# RIKSDO AI Platform
 
-This is a separately deployable, self-hosted AI service in the RIKSDO monorepo. It is not bundled into the Spring Boot/FFmpeg image, and it does not call a paid inference provider.
+RIKSDO AI is the model-orchestration layer for the RIKSDO product. Chat, vision, speech recognition, speech synthesis, text-to-video and image-to-video are separate capabilities with independently deployable model workers. The platform does not claim a capability is running unless its worker endpoint is configured.
 
-## First model
+## Current implementation
 
-- Chat: `Qwen/Qwen3-0.6B`
-- Model card: https://huggingface.co/Qwen/Qwen3-0.6B
-- Model license: Apache 2.0 (verify and retain upstream notices when redistributing weights).
-- Runtime: PyTorch + Transformers; weights are downloaded from Hugging Face on first inference and cached in `HF_HOME`.
-- API: OpenAI-compatible non-streaming `POST /v1/chat/completions`.
+- Chat gateway: Qwen3-0.6B through Transformers at POST /v1/chat/completions. Model weights download at runtime; this repository does not contain a newly pretrained RIKSDO foundation model.
+- Multimodal capability registry: GET /capabilities reports each worker as available only when its worker URL is configured.
+- Worker gateway: authenticated POST /v1/media/{modality} forwards tasks to the configured worker's POST /v1/generate endpoint.
+- Video: the existing FFmpeg renderer remains a basic storyboard renderer. It is not used as a substitute for a missing text-to-video model.
 
-The repository contains serving code, not model weights or a newly pretrained foundation model. RIKSDO's own model identity, API boundary, capability registry and future fine-tuning datasets/pipelines are maintained here.
+## Worker configuration
 
-## Run tests without downloading weights
+Configure a private worker URL per modality:
 
-From this directory:
+| Modality | Environment variable |
+|---|---|
+| Image understanding | RIKSDO_VISION_WORKER_URL |
+| Speech recognition | RIKSDO_STT_WORKER_URL |
+| Natural text-to-speech | RIKSDO_TTS_WORKER_URL |
+| Text-to-video | RIKSDO_VIDEO_WORKER_URL |
+| Image-to-video | RIKSDO_IMAGE_VIDEO_WORKER_URL |
 
-```bash
-python -m pip install -r requirements.txt
-pytest -q
-```
+Each worker must accept POST /v1/generate with JSON containing modality, prompt, language, input_url and options, and return a JSON result. Optional worker authentication is forwarded from the matching URL variable suffixed with _TOKEN (for example, RIKSDO_VIDEO_WORKER_URL_TOKEN). Worker URLs and tokens are server-side configuration only; never put them in Android or source control.
 
-Tests inject a fake engine; they do not download model weights or require a GPU.
+Example platform request:
+
+    POST /v1/media/text_to_video
+    Authorization: Bearer <RIKSDO_AI_API_KEY>
+    Content-Type: application/json
+
+    {
+      "prompt": "A cinematic aerial shot over a misty mountain valley at sunrise",
+      "language": "English",
+      "options": {"duration_seconds": 5, "aspect_ratio": "16:9"}
+    }
+
+The gateway forwards the task to the configured worker. It does not synthesize fake output. Without a configured worker, it returns HTTP 503 and names the missing environment variable. A configured URL means a worker is wired, not that its model is healthy; the worker's response determines task success.
+
+## Security and operations
+
+- All inference and media task routes require the private RIKSDO_AI_API_KEY bearer token.
+- Optional worker-specific tokens are forwarded server-to-server.
+- Worker URLs are operator-controlled environment variables, never user-supplied URLs.
+- Worker requests have a configurable timeout: RIKSDO_WORKER_TIMEOUT_SECONDS (default 30 seconds).
+- Do not expose the model service publicly without TLS, secret management, quotas, and request-size controls.
+- Store generated media in durable object storage or a persistent volume; do not assume a free ephemeral host preserves generated files.
+
+## Run tests without downloading model weights
+
+    python -m pip install -r test-requirements.txt
+    pytest -q
+
+Tests use a fake chat engine and do not download model weights or require a GPU.
 
 ## Run locally
 
-Install a PyTorch build suitable for your hardware first. For a CPU-only development machine, install the CPU wheel from the official PyTorch index. Then:
+Install a PyTorch build suitable for the machine, then:
 
-```bash
-python -m pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8090
-```
+    python -m pip install -r requirements.txt
+    uvicorn app.main:app --host 0.0.0.0 --port 8090
 
-The first real chat request downloads the model. For useful interactive inference, use a machine with enough RAM/VRAM. This service can fall back to CPU through Transformers, but CPU inference may be very slow.
+The first real chat request downloads the configured model. Practical video diffusion generally needs substantial GPU memory and compute. Open-weight models remove per-request API fees, not the need for compute hardware.
 
-## GPU container
+## Zero-cost boundary
 
-Build from the repository root:
-
-```bash
-docker build -f ai-platform/Dockerfile -t riksdo-ai .
-docker run --gpus all -p 8090:8090 -v riksdo-model-cache:/models riksdo-ai
-```
-
-The Docker image is CUDA-enabled. It is intended for a compatible NVIDIA GPU host. It is not suitable for the user's Android phone or the existing free CPU-only Render service. Model weights are downloaded at runtime into the mounted cache; they are not committed to Git.
-
-## API
-
-- `GET /health` — process health and whether weights are loaded (does not trigger model download).
-- `GET /v1/models` — configured chat model.
-- `GET /capabilities` — live and planned model capabilities.
-- `POST /v1/chat/completions` — OpenAI-compatible chat request.
-
-Example:
-
-```json
-{
-  "model": "riksdo-chat",
-  "messages": [{"role": "user", "content": "Explain Spring Boot simply."}],
-  "max_tokens": 256,
-  "temperature": 0.7
-}
-```
-
-The inference endpoint requires a private bearer token configured as `RIKSDO_AI_API_KEY`. The Spring Boot gateway sends the same value from its `RIKSDO_AI_API_KEY` environment variable (`riksdo.ai.api-key`). Keep this value only in server-side environment secrets; never put it in the Android APK or source control. If the key is missing, inference fails closed with HTTP 503; missing or incorrect bearer tokens receive HTTP 401. Health, model-list and capability metadata endpoints remain unauthenticated and reveal no secrets. This is service-to-service authentication only: it does **not** authenticate end users or provide per-user conversation ownership, quotas, or rate limits. Do not expose the Spring Boot AI routes publicly until user authentication and conversation ownership are implemented. The Spring Boot gateway remains disabled by default.
-
-## Hybrid roadmap
-
-1. **Chat foundation (this PR):** Qwen3-0.6B local inference and compatible API.
-2. **Spring Boot gateway (this PR):** optional `/api/v1/ai/chat` proxy, disabled unless explicitly configured.
-3. **Vision:** evaluate Qwen3-VL-2B as a separately loaded vision model.
-4. **Speech:** add speech-to-text and speech output as independent workers.
-5. **Video:** evaluate Wan2.1 T2V-1.3B for a dedicated GPU worker. The upstream project documents text-to-video at 480P; its 1.3B checkpoint still requires substantial GPU memory. This is planned only and is not part of this service's live inference yet.
-6. **RIKSDO model work:** curate licensed instruction data, build evaluation sets, then fine-tune adapters. Do not claim a RIKSDO-pretrained foundation model until weights have actually been trained and evaluated.
-
-## Zero-cost boundaries
-
-The source code and open-weight checkpoints have no per-request API fee, but compute, electricity, bandwidth, storage and hardware are not free. GitHub Actions and free hosting are not dependable GPU inference capacity. A compatible GPU computer is required for practical local video generation.
+The source code and open-weight checkpoints may be used without a paid inference API, subject to their licenses. Compute, electricity, bandwidth and storage still have costs. The current Android phone and free CPU-only Render service are not a dependable environment for cinematic diffusion video generation. Do not mark video or natural speech as available until a real compatible worker is connected and tested.
