@@ -1,5 +1,7 @@
 package com.riksdo.backend.jobs;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 
 @Component
 public class LocalFfmpegRenderer {
+    private static final Logger log = LoggerFactory.getLogger(LocalFfmpegRenderer.class);
     private final String ffmpegPath;
     private final Path outputDir;
 
@@ -33,6 +36,7 @@ public class LocalFfmpegRenderer {
         };
         StringBuilder manifest = new StringBuilder();
         for (int i = 0; i < cards.length; i++) {
+            log.info("Rendering video scene {}/3; jobId={}", i + 1, jobId);
             Path textFile = work.resolve("scene-" + i + ".txt");
             Files.writeString(textFile, cards[i], StandardCharsets.UTF_8);
             Path segment = work.resolve("scene-" + i + ".mp4");
@@ -45,29 +49,36 @@ public class LocalFfmpegRenderer {
             run(List.of(ffmpegPath, "-y", "-f", "lavfi", "-i",
                     "color=c=" + (i == 0 ? "0x17162C" : i == 1 ? "0x123047" : "0x20203A") + ":s=1280x720:r=24:d=5",
                     "-vf", filter, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an",
-                    "-movflags", "+faststart", segment.toString()), work);
+                    "-movflags", "+faststart", segment.toString()), work, jobId, "scene " + (i + 1));
             manifest.append("file '").append(segment.toString().replace("'", "'\\''")).append("'\n");
         }
         Files.writeString(concat, manifest, StandardCharsets.UTF_8);
         Path result = outputDir.resolve(jobId + ".mp4");
+        log.info("Concatenating rendered scenes; jobId={}", jobId);
         run(List.of(ffmpegPath, "-y", "-f", "concat", "-safe", "0", "-i", concat.toString(),
-                "-c", "copy", "-movflags", "+faststart", result.toString()), work);
+                "-c", "copy", "-movflags", "+faststart", result.toString()), work, jobId, "final concat");
         deleteTree(work);
+        log.info("Final MP4 created; jobId={}, path={}, sizeBytes={}", jobId, result, Files.size(result));
         return result;
     }
 
-    private void run(List<String> command, Path directory) throws IOException, InterruptedException {
+    private void run(List<String> command, Path directory, UUID jobId, String step)
+            throws IOException, InterruptedException {
+        Path logFile = directory.resolve("ffmpeg-" + step.replace(' ', '-') + ".log");
+        log.info("Starting FFmpeg step '{}'; jobId={}", step, jobId);
         Process process = new ProcessBuilder(command).directory(directory.toFile())
-                .redirectErrorStream(true).redirectOutput(directory.resolve("ffmpeg.log").toFile()).start();
+                .redirectErrorStream(true).redirectOutput(logFile.toFile()).start();
         if (!process.waitFor(120, TimeUnit.SECONDS)) {
             process.destroyForcibly();
-            throw new IOException("FFmpeg timed out after 120 seconds");
+            throw new IOException("FFmpeg timed out after 120 seconds during " + step);
         }
         if (process.exitValue() != 0) {
-            String log = Files.exists(directory.resolve("ffmpeg.log"))
-                    ? Files.readString(directory.resolve("ffmpeg.log")) : "No FFmpeg output";
-            throw new IOException("FFmpeg failed: " + log.substring(0, Math.min(log.length(), 900)));
+            String output = Files.exists(logFile) ? Files.readString(logFile) : "No FFmpeg output";
+            String detail = output.substring(0, Math.min(output.length(), 1200));
+            throw new IOException("FFmpeg failed during " + step + " (exit "
+                    + process.exitValue() + "): " + detail);
         }
+        log.info("FFmpeg step '{}' finished; jobId={}", step, jobId);
     }
 
     private String wrap(String value, int width, int maxLines) {
