@@ -13,7 +13,9 @@ class FakeEngine:
         return "Hello from the RIKSDO test engine."
 
 
-client = TestClient(create_app(FakeEngine()))
+API_KEY = "test-riksdo-secret"
+client = TestClient(create_app(FakeEngine(), api_key=API_KEY))
+AUTH = {"Authorization": f"Bearer {API_KEY}"}
 
 
 def test_health_does_not_require_model_download():
@@ -30,7 +32,7 @@ def test_models_lists_only_configured_chat_model():
 
 
 def test_chat_completion_openai_compatible_shape():
-    response = client.post("/v1/chat/completions", json={
+    response = client.post("/v1/chat/completions", headers=AUTH, json={
         "model": "riksdo-chat",
         "messages": [{"role": "user", "content": "Hello"}],
         "max_tokens": 32,
@@ -42,7 +44,7 @@ def test_chat_completion_openai_compatible_shape():
 
 
 def test_unknown_model_is_rejected():
-    response = client.post("/v1/chat/completions", json={
+    response = client.post("/v1/chat/completions", headers=AUTH, json={
         "model": "unknown-model",
         "messages": [{"role": "user", "content": "Hello"}],
     })
@@ -50,12 +52,12 @@ def test_unknown_model_is_rejected():
 
 
 def test_empty_messages_are_rejected():
-    response = client.post("/v1/chat/completions", json={"messages": []})
+    response = client.post("/v1/chat/completions", headers=AUTH, json={"messages": []})
     assert response.status_code == 422
 
 
 def test_streaming_is_explicitly_rejected():
-    response = client.post("/v1/chat/completions", json={
+    response = client.post("/v1/chat/completions", headers=AUTH, json={
         "messages": [{"role": "user", "content": "Hello"}],
         "stream": True,
     })
@@ -66,3 +68,18 @@ def test_capabilities_do_not_claim_future_models_are_live():
     payload = client.get("/capabilities").json()
     assert payload["chat"]["status"] == "available"
     assert payload["text_to_video"]["status"] == "planned"
+
+
+def test_chat_rejects_missing_bearer_token():
+    response = client.post("/v1/chat/completions", json={
+        "messages": [{"role": "user", "content": "Hello"}],
+    })
+    assert response.status_code == 401
+
+
+def test_chat_requires_server_key_configuration():
+    unconfigured = TestClient(create_app(FakeEngine(), api_key=""))
+    response = unconfigured.post("/v1/chat/completions", json={
+        "messages": [{"role": "user", "content": "Hello"}],
+    })
+    assert response.status_code == 503
