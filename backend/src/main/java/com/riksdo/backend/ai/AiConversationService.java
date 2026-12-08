@@ -25,9 +25,14 @@ public class AiConversationService {
 
     public AiChatResponse retry(UUID conversationId) {
         PreparedAiChat prepared = conversations.prepareRetry(conversationId);
-        AiChatResponse generated = aiPlatform.chat(prepared.messages());
-        conversations.appendAssistant(prepared.conversationId(), generated.response());
-        return new AiChatResponse(prepared.conversationId(), generated.model(), generated.response());
+        try {
+            AiChatResponse generated = aiPlatform.chat(prepared.messages());
+            conversations.completeRetry(prepared.conversationId(), generated.response());
+            return new AiChatResponse(prepared.conversationId(), generated.model(), generated.response());
+        } catch (RuntimeException exception) {
+            conversations.releaseRetry(conversationId);
+            throw exception;
+        }
     }
 
     public AiConversationResponse getConversation(UUID conversationId) {
