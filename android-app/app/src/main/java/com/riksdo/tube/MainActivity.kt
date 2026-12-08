@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import com.riksdo.tube.data.RiksdoApiClient
 
 private val Ink = Color(0xFF090B16)
 private val Panel = Color(0xFF171B2B)
