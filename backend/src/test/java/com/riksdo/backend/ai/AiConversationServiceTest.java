@@ -29,7 +29,7 @@ class AiConversationServiceTest {
         var order = inOrder(store, model);
         order.verify(store).prepareChat(request, ownerId);
         order.verify(model).chat(context);
-        order.verify(store).appendAssistant(id, "Hi there");
+        order.verify(store).appendAssistant(id, ownerId, "Hi there");
     }
 
     @Test
@@ -50,8 +50,8 @@ class AiConversationServiceTest {
         var order = inOrder(store, model);
         order.verify(store).prepareRetry(id, ownerId);
         order.verify(model).chat(context);
-        order.verify(store).completeRetry(id, "Recovered");
-        verify(store, never()).appendAssistant(any(), anyString());
+        order.verify(store).completeRetry(id, ownerId, "Recovered");
+        verify(store, never()).appendAssistant(any(), any(), anyString());
         verify(store, never()).releaseRetry(id);
     }
 
@@ -63,18 +63,18 @@ class AiConversationServiceTest {
         UUID id = UUID.randomUUID();
         UUID ownerId = UUID.randomUUID();
         List<AiMessage> context = List.of(new AiMessage("user", "Try again"));
-        when(store.prepareRetry(id)).thenReturn(new PreparedAiChat(id, context));
+        when(store.prepareRetry(id, ownerId)).thenReturn(new PreparedAiChat(id, context));
         when(model.chat(context)).thenThrow(new IllegalStateException("model offline"));
 
         try {
-            service.retry(id);
+            service.retry(id, ownerId);
         } catch (IllegalStateException expected) {
             // The retry claim is released so the user can try again.
         }
 
-        verify(store).prepareRetry(id);
+        verify(store).prepareRetry(id, ownerId);
         verify(store).releaseRetry(id);
-        verify(store, never()).completeRetry(any(), anyString());
+        verify(store, never()).completeRetry(any(), any(), anyString());
     }
 
     @Test
@@ -87,7 +87,7 @@ class AiConversationServiceTest {
         AiChatRequest request = new AiChatRequest("Hello", id);
         List<AiMessage> context = List.of(new AiMessage("user", "Hello"));
 
-        when(store.prepareChat(request)).thenReturn(new PreparedAiChat(id, context));
+        when(store.prepareChat(request, ownerId)).thenReturn(new PreparedAiChat(id, context));
         when(model.chat(context)).thenThrow(new IllegalStateException("model offline"));
 
         try {
