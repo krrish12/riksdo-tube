@@ -28,42 +28,78 @@ public class AiPlatformClient {
         this.apiKey = apiKey;
     }
 
-    @SuppressWarnings("unchecked")
     public AiChatResponse chat(List<AiMessage> messages) {
         List<Map<String, String>> prompt = messages.stream()
             .map(message -> Map.of("role", message.role(), "content", message.content()))
             .toList();
-        Map<String, Object> payload = Map.of(
-            "model", model,
-            "messages", prompt,
-            "max_tokens", 256,
-            "temperature", 0.7
-        );
-        if (apiKey.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "RIKSDO AI service key is not configured");
+        Map<String, Object> payload = Map.of("model", model, "messages", prompt, "max_tokens", 256, "temperature", 0.7);
+        Map<String, Object> result = post("/v1/chat/completions", payload, "RIKSDO AI");
+        Object choicesValue = result.get("choices");
+        if (!(choicesValue instanceof List<?> choices) || choices.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned no response");
         }
+        Object firstValue = choices.get(0);
+        if (!(firstValue instanceof Map<?, ?> first) || !(first.get("message") instanceof Map<?, ?> message)
+                || !(message.get("content") instanceof String answer) || answer.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned an empty response");
+        }
+        return new AiChatResponse(null, String.valueOf(result.getOrDefault("model", model)), answer);
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> capabilities() {
+        ensureConfigured();
+        try {
+            Map<String, Object> result = client.get()
+                .uri("/capabilities")
+                .headers(headers -> headers.setBearerAuth(apiKey))
+                .retrieve()
+                .body(Map.class);
+            if (result == null) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned no capabilities");
+            }
+            return result;
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI service is unavailable", exception);
+        }
+    }
+
+    public Map<String, Object> generateMedia(String modality, AiMediaTaskRequest request) {
+        if (!List.of("vision", "speech_to_text", "text_to_speech", "text_to_video", "image_to_video").contains(modality)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown AI modality");
+        }
+        Map<String, Object> payload = Map.of(
+            "prompt", request.prompt() == null ? "" : request.prompt(),
+            "language", request.language() == null ? "" : request.language(),
+            "input_url", request.input_url() == null ? "" : request.input_url(),
+            "options", request.options() == null ? Map.of() : request.options()
+        );
+        return post("/v1/media/" + modality, payload, modality + " worker");
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> post(String path, Map<String, Object> payload, String serviceName) {
+        ensureConfigured();
         try {
             Map<String, Object> result = client.post()
-                .uri("/v1/chat/completions")
+                .uri(path)
                 .headers(headers -> headers.setBearerAuth(apiKey))
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(payload)
                 .retrieve()
                 .body(Map.class);
-            if (result == null || !(result.get("choices") instanceof List<?> choices) || choices.isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned no response");
+            if (result == null) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, serviceName + " returned no response");
             }
-            Map<String, Object> first = (Map<String, Object>) choices.get(0);
-            Map<String, Object> message = (Map<String, Object>) first.get("message");
-            Object content = message == null ? null : message.get("content");
-            if (!(content instanceof String answer) || answer.isBlank()) {
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned an empty response");
-            }
-            return new AiChatResponse(null, String.valueOf(result.getOrDefault("model", model)), answer);
+            return result;
         } catch (RestClientException exception) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "RIKSDO AI service is unavailable", exception);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, serviceName + " is unavailable or rejected the request", exception);
+        }
+    }
+
+    private void ensureConfigured() {
+        if (apiKey.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI service key is not configured");
         }
     }
 }
