@@ -10,10 +10,12 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 
 class AiPlatformClientTest {
@@ -35,6 +37,59 @@ class AiPlatformClientTest {
 
         assertEquals("Hello", response.response());
         server.verify();
+    }
+
+
+    @Test
+    void fetchesLiveCapabilityRegistryWithPrivateBearerToken() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        AiPlatformClient client = new AiPlatformClient(
+            builder, "http://localhost:8090", "Qwen/Qwen3-0.6B", "test-secret");
+
+        server.expect(requestTo("http://localhost:8090/capabilities"))
+            .andExpect(method(GET))
+            .andExpect(header("Authorization", "Bearer test-secret"))
+            .andRespond(withSuccess("""
+                {"chat":{"status":"available"},"text_to_video":{"status":"unavailable"}}
+                """, MediaType.APPLICATION_JSON));
+
+        assertEquals("unavailable",
+            ((java.util.Map<?, ?>) client.capabilities().get("text_to_video")).get("status"));
+        server.verify();
+    }
+
+    @Test
+    void forwardsMediaGenerationTaskToConfiguredModelGateway() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        AiPlatformClient client = new AiPlatformClient(
+            builder, "http://localhost:8090", "Qwen/Qwen3-0.6B", "test-secret");
+
+        server.expect(requestTo("http://localhost:8090/v1/media/text_to_video"))
+            .andExpect(method(POST))
+            .andExpect(header("Authorization", "Bearer test-secret"))
+            .andExpect(content().json("""
+                {"prompt":"A cinematic mountain sunrise","language":"English","input_url":"","options":{"duration_seconds":"5"}}
+                """))
+            .andRespond(withSuccess("""
+                {"task_id":"worker-task-1","status":"queued"}
+                """, MediaType.APPLICATION_JSON));
+
+        var result = client.generateMedia("text_to_video",
+            new AiMediaTaskRequest("A cinematic mountain sunrise", "English", null,
+                java.util.Map.of("duration_seconds", "5")));
+
+        assertEquals("queued", result.get("status"));
+        server.verify();
+    }
+
+    @Test
+    void refusesCapabilitiesWhenPrivateServiceKeyIsMissing() {
+        AiPlatformClient client = new AiPlatformClient(
+            RestClient.builder(), "http://localhost:8090", "Qwen/Qwen3-0.6B", " ");
+
+        assertThrows(ResponseStatusException.class, client::capabilities);
     }
 
     @Test
