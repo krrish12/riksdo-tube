@@ -94,6 +94,7 @@ fun AuthScreen(onAuthenticated: (String) -> Unit) {
                                         400 -> "Please check your email and password. Password must be at least 10 characters."
                                         401 -> "Email or password is incorrect."
                                         409 -> "An account with this email already exists. Sign in instead."
+                                        429 -> "Too many failed sign-in attempts. Please wait 15 minutes before trying again."
                                         503 -> "Account service is temporarily unavailable."
                                         else -> "Account request failed (HTTP ${error.code()}). Please try again."
                                     }
