@@ -20,11 +20,12 @@ public class VideoJobRenderWorker {
         VideoJob job = repository.findById(id).orElse(null);
         if (job == null) return;
         try {
-            if ("IMAGE".equals(job.getSourceType())) {
-                throw new IllegalArgumentException("Image rendering is not enabled yet; a secure image upload is required.");
-            }
             job.markProcessing();
             repository.save(job);
+            if ("IMAGE".equals(job.getSourceType())) {
+                throw new IllegalArgumentException(
+                        "Image rendering is not enabled yet; a secure image upload is required.");
+            }
             renderer.render(job.getId(), job.getPrompt(), job.getLanguage());
             job.markCompleted("/api/v1/video-jobs/" + id + "/video");
         } catch (Exception error) {
