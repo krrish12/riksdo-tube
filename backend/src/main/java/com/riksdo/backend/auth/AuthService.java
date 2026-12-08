@@ -47,6 +47,7 @@ public class AuthService {
     public AuthDtos.AuthResponse login(AuthDtos.Credentials credentials) {
         String email = normalize(credentials.email());
         String emailHash = hash(email);
+        jdbc.update("DELETE FROM auth_login_attempts WHERE window_started_at < NOW() - INTERVAL '1 day' AND (locked_until IS NULL OR locked_until < NOW())");
         if (isLoginLocked(emailHash)) throw loginRateLimited();
 
         List<UserRow> users = jdbc.query(
