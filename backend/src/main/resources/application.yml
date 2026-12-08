@@ -8,12 +8,17 @@ spring:
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: create
+      ddl-auto: validate
     open-in-view: false
     properties:
       hibernate:
         jdbc:
           time_zone: UTC
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+    locations: classpath:db/migration
 management:
   endpoints:
     web:
@@ -22,3 +27,8 @@ management:
   endpoint:
     health:
       show-details: never
+riksdo:
+  renderer:
+    ffmpeg-path: ${FFMPEG_PATH:ffmpeg}
+    output-dir: ${VIDEO_OUTPUT_DIR:/tmp/riksdo-generated}
+    public-base-url: ${PUBLIC_BASE_URL:https://riksdo-tube-1.onrender.com}

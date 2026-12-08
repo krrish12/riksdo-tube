@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalUriHandler
 
 private val Ink = Color(0xFF090B16)
 private val Panel = Color(0xFF171B2B)
@@ -425,6 +426,7 @@ private fun HistoryScreen(
     onRefresh: () -> Unit,
     onCreate: () -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Your projects", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Requests submitted during this app session. Refresh to check their latest server status.", color = Muted, fontSize = 13.sp)
@@ -445,6 +447,14 @@ private fun HistoryScreen(
                         Text("${item.sourceType} JOB • ${items.size - index}", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(item.prompt, color = Color.White, fontSize = 13.sp)
                         Text("${item.language} • ${item.status} • ${item.jobId}", color = Muted, fontSize = 11.sp)
+                        item.videoUrl?.let { videoPath ->
+                            TextButton(onClick = {
+                                val videoUri = if (videoPath.startsWith("http")) videoPath
+                                    else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + videoPath
+                                uriHandler.openUri(videoUri)
+                            }) { Text("Open generated MP4") }
+                        }
+                        item.errorMessage?.let { Text(it, color = Color(0xFFFFA6A6), fontSize = 11.sp) }
                     }
                 }
             }
