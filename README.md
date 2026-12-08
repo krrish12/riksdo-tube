@@ -2,40 +2,84 @@
 
 **Create. Imagine. Animate.**
 
-RIKSDO TUBE is an Android-first AI video creation app supporting text-to-video and image-to-video workflows, with a focus on Indian languages and an international creator audience.
+RIKSDO TUBE is an Android-first video creation app with a Kotlin/Jetpack Compose client and a Spring Boot backend.
 
-> Brand and product name are provisional until trademark, company-name, and domain checks are completed.
+> The product name is provisional pending trademark, company-name, and domain checks.
 
-## Project status
+## Current implementation status
 
-Milestone 1 — Android foundation (initial scaffold).
+- Android app submits text video jobs to the backend and reads job status.
+- Backend persists jobs in PostgreSQL and tracks `QUEUED`, `PROCESSING`, `COMPLETED`, and `FAILED` states.
+- The local renderer uses FFmpeg to create a 15-second, 1280x720 H.264 MP4 from three animated storyboard cards.
+- Completed local-renderer videos can be streamed from the backend.
+- A separate ComfyUI agent integration exists for users who have a compatible GPU computer, but it is not required for the default CPU renderer.
 
-## Planned capabilities
+**Important:** FFmpeg mode creates a text-led storyboard video. It does not generate original AI images or AI video scenes. The first implementation supports TEXT jobs only. IMAGE jobs need a secure upload and storage workflow before they can be rendered.
 
-- Text-to-video and image-to-video creation flows
-- Major Indian language support
-- Video generation history and job status
-- Secure backend integration; provider credentials stay server-side
-- Usage credits and subscription tiers (to be implemented after core flows)
-- Accessible, premium, futuristic interface
+## Architecture
 
-## Repository layout
+- `android-app/` — Android application (Kotlin, Jetpack Compose)
+- `backend/` — Spring Boot API, PostgreSQL persistence, Flyway migrations, FFmpeg renderer
+- `local-renderer/` — optional external ComfyUI agent for a separately hosted GPU computer
+- `.github/workflows/` — CI workflows
 
-- `android-app/` — Android application
-- `backend/` — planned API service
-- `docs/` — architecture and product decisions
-- `.github/workflows/` — CI workflows (add after the initial project builds locally)
+## Default zero-cost CPU mode
 
-## Development principles
+Set the backend environment variable:
 
-1. Never ship AI-provider secrets or privileged API keys in the Android app.
-2. Keep video providers behind server-side adapters so providers can be changed.
-3. Track generation jobs as queued, processing, completed, or failed.
-4. Do not promise unlimited generation; enforce transparent limits and cost controls.
-5. Use sample/mock generation responses during UI development until a provider is configured.
+```text
+RIKSDO_RENDERER_MODE=local
+```
 
-## Build
+Do not configure the external renderer token when you are not using the ComfyUI agent. The backend's local worker starts rendering text jobs after the job database transaction commits.
 
-Open `android-app/` in Android Studio. The project uses Kotlin, Jetpack Compose, and Gradle Kotlin DSL.
+The backend container installs FFmpeg and DejaVu fonts. See [backend setup and API details](backend/README.md).
 
-Build and test instructions will be expanded as the Android foundation is completed.
+## Optional ComfyUI mode
+
+Only use this when a compatible GPU computer is available:
+
+```text
+RIKSDO_RENDERER_MODE=external
+RIKSDO_RENDERER_TOKEN=<long-random-secret>
+```
+
+Configure the same secret in the local agent's private `local-renderer/.env` file. Follow [the ComfyUI agent setup guide](local-renderer/README.md). Never commit real secrets or expose the ComfyUI API directly to the internet.
+
+## API
+
+- `GET /actuator/health` — health check
+- `POST /api/v1/video-jobs` — create a job (HTTP 202)
+- `GET /api/v1/video-jobs/{jobId}` — read job status
+- `GET /api/v1/video-jobs/{jobId}/video` — stream a completed MP4
+
+Example request:
+
+```json
+{
+  "prompt": "A sunrise over a quiet lake",
+  "language": "English",
+  "sourceType": "TEXT",
+  "imageUrl": null
+}
+```
+
+## Deployment and data safety
+
+- PostgreSQL schema changes are managed by Flyway; Hibernate is configured with `ddl-auto: validate`.
+- Back up the database before deploying migrations, especially if the database already contains application data.
+- Render free web services have ephemeral local filesystems and may sleep or restart. Videos saved to the local output directory can be lost after a restart or redeploy.
+- Persistent object storage, authenticated per-user video access, image uploads, audio narration, music, subtitles, and automatic recovery of interrupted render jobs are not implemented yet. Do not treat the current free-tier setup as production-ready for public multi-user workloads.
+
+## Build and test
+
+Open `android-app/` in Android Studio to build the Android client.
+
+Build the backend from the repository root:
+
+```bash
+cd backend
+mvn test
+```
+
+The FFmpeg renderer test requires FFmpeg to be installed and available on the test machine's PATH.
