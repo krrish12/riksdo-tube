@@ -46,14 +46,21 @@ public class AuthService {
     @Transactional
     public AuthDtos.AuthResponse login(AuthDtos.Credentials credentials) {
         String email = normalize(credentials.email());
+        String emailHash = hash(email);
+        if (isLoginLocked(emailHash)) throw loginRateLimited();
+
         List<UserRow> users = jdbc.query(
             "SELECT id, password_hash FROM app_users WHERE email = ?",
             (rs, row) -> new UserRow(rs.getObject("id", UUID.class), rs.getString("password_hash")), email);
         if (users.isEmpty()
             || credentials.password().getBytes(StandardCharsets.UTF_8).length > 72
             || !passwords.matches(credentials.password(), users.get(0).passwordHash())) {
+            recordFailedLogin(emailHash);
+            if (isLoginLocked(emailHash)) throw loginRateLimited();
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
+
+        jdbc.update("DELETE FROM auth_login_attempts WHERE email_hash = ?", emailHash);
         return createSession(users.get(0).id(), email);
     }
 
@@ -72,6 +79,43 @@ public class AuthService {
         return users.isEmpty() ? null : users.get(0);
     }
 
+    private boolean isLoginLocked(String emailHash) {
+        Integer count = jdbc.queryForObject("""
+            SELECT COUNT(*) FROM auth_login_attempts
+            WHERE email_hash = ? AND locked_until > NOW()
+            """, Integer.class, emailHash);
+        return count != null && count > 0;
+    }
+
+    private void recordFailedLogin(String emailHash) {
+        jdbc.update("""
+            INSERT INTO auth_login_attempts (email_hash, window_started_at, failed_attempts, locked_until)
+            VALUES (?, NOW(), 1, NULL)
+            ON CONFLICT (email_hash) DO UPDATE SET
+                failed_attempts = CASE
+                    WHEN auth_login_attempts.window_started_at < NOW() - INTERVAL '15 minutes' THEN 1
+                    ELSE auth_login_attempts.failed_attempts + 1
+                END,
+                window_started_at = CASE
+                    WHEN auth_login_attempts.window_started_at < NOW() - INTERVAL '15 minutes' THEN NOW()
+                    ELSE auth_login_attempts.window_started_at
+                END,
+                locked_until = CASE
+                    WHEN (CASE
+                        WHEN auth_login_attempts.window_started_at < NOW() - INTERVAL '15 minutes' THEN 1
+                        ELSE auth_login_attempts.failed_attempts + 1
+                    END) >= 10
+                    THEN NOW() + INTERVAL '15 minutes'
+                    ELSE NULL
+                END
+            """, emailHash);
+    }
+
+    private static ResponseStatusException loginRateLimited() {
+        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+            "Too many failed sign-in attempts. Try again in 15 minutes.");
+    }
+
     private AuthDtos.AuthResponse createSession(UUID userId, String email) {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
@@ -85,9 +129,9 @@ public class AuthService {
         return email.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
-    private static String hash(String token) {
+    private static String hash(String value) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
             return java.util.HexFormat.of().formatHex(digest);
         } catch (Exception exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
