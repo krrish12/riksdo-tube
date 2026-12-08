@@ -28,6 +28,15 @@ public class AiConversationService {
             prepared.conversationId(), generated.model(), generated.response());
     }
 
+    public AiChatResponse retry(UUID conversationId) {
+        // Reuse the last unanswered user message; do not insert a duplicate user turn.
+        PreparedAiChat prepared = conversations.prepareRetry(conversationId);
+        AiChatResponse generated = aiPlatform.chat(prepared.messages());
+        conversations.appendAssistant(prepared.conversationId(), generated.response());
+        return new AiChatResponse(
+            prepared.conversationId(), generated.model(), generated.response());
+    }
+
     public AiConversationResponse getConversation(UUID conversationId) {
         return conversations.getConversation(conversationId);
     }
