@@ -126,3 +126,8 @@ The backend provides self-hosted email/password accounts:
 - Flyway migration V4 creates `app_users` and `auth_sessions`, and adds nullable `owner_id` to existing AI conversations. Existing conversations without an owner are intentionally inaccessible to newly registered accounts rather than being assigned to an arbitrary user.
 
 This is a first-party account/session implementation and does not require a paid identity provider. Email ownership verification, password reset, abuse protection/rate limits, account deletion, and a published privacy/retention policy still need to be implemented before opening registration broadly. Keep `RIKSDO_AI_ENABLED=false` until the model service and these production safeguards are ready. Use HTTPS in production and never place the AI service-to-service key in the Android app.
+
+
+### Login abuse protection
+
+The account login endpoint applies a PostgreSQL-backed throttle shared across backend instances. Failed attempts are tracked using a SHA-256 hash of the normalized email address, not the raw email in the throttle table. Ten failed attempts within a 15-minute window temporarily block further sign-in attempts for 15 minutes; a successful sign-in clears that email's counter. Stale throttle rows older than one day are pruned during login requests. This is an email-keyed safeguard, not a complete IP/device abuse system, and can be abused to temporarily lock a target email; add edge-level/IP controls and monitoring before broad public launch.
