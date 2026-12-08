@@ -38,7 +38,7 @@ def test_chat_completion_openai_compatible_shape():
     assert response.status_code == 200
     payload = response.json()
     assert payload["object"] == "chat.completion"
-    assert payload["choices"][0]["message"]["content"].startswith("Hello from RIKSDO")
+    assert payload["choices"][0]["message"]["content"].startswith("Hello from the RIKSDO")
 
 
 def test_unknown_model_is_rejected():
