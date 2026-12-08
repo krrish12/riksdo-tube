@@ -172,7 +172,7 @@ fun AiChatScreen(onBack: () -> Unit) {
         }
         Button(
             onClick = { sendMessage() },
-            enabled = draft.isNotBlank() && !loading,
+            enabled = draft.isNotBlank() && !loading && !retryAvailable,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(if (loading) "Thinking…" else "Send message")
