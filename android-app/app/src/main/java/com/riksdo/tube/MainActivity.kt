@@ -59,6 +59,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import com.riksdo.tube.data.RiksdoApiClient
 
 private val Ink = Color(0xFF090B16)
 private val Panel = Color(0xFF171B2B)
@@ -107,6 +110,37 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RiksdoApp() {
+    val context = LocalContext.current
+    val authPreferences = remember {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            context,
+            "riksdo_auth",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+    var authToken by remember { mutableStateOf(authPreferences.getString("access_token", null)) }
+    LaunchedEffect(authToken) { RiksdoApiClient.authToken = authToken }
+
+    if (authToken == null) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
+            Column(
+                modifier = Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color(0xFF17162C), Ink, Color(0xFF080A12)))
+                ),
+                verticalArrangement = Arrangement.Center
+            ) {
+                AuthScreen { token ->
+                    authPreferences.edit().putString("access_token", token).apply()
+                    authToken = token
+                }
+            }
+        }
+    } else {
     var screen by remember { mutableStateOf(AppScreen.HOME) }
     var selectedLanguage by remember { mutableStateOf("English") }
     var prompt by remember { mutableStateOf("") }
@@ -151,7 +185,18 @@ private fun RiksdoApp() {
                 .fillMaxSize()
                 .background(Brush.verticalGradient(listOf(Color(0xFF17162C), Ink, Color(0xFF080A12))))
         ) {
-            AppHeader(onHome = { screen = AppScreen.HOME }, onHistory = { screen = AppScreen.HISTORY; refreshHistory() })
+            AppHeader(
+                onHome = { screen = AppScreen.HOME },
+                onHistory = { screen = AppScreen.HISTORY; refreshHistory() },
+                onLogout = {
+                    scope.launch {
+                        try { RiksdoApiClient.service.logout() } catch (_: Exception) { }
+                        authPreferences.edit().remove("access_token").apply()
+                        RiksdoApiClient.authToken = null
+                        authToken = null
+                    }
+                }
+            )
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -239,10 +284,11 @@ private fun RiksdoApp() {
             )
         }
     }
+    }
 }
 
 @Composable
-private fun AppHeader(onHome: () -> Unit, onHistory: () -> Unit) {
+private fun AppHeader(onHome: () -> Unit, onHistory: () -> Unit, onLogout: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -254,9 +300,12 @@ private fun AppHeader(onHome: () -> Unit, onHistory: () -> Unit) {
                 Text("T U B E  ·  AI VIDEO STUDIO", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             }
         }
-        TextButton(onClick = onHistory) {
-            androidx.compose.material3.Icon(Icons.Default.History, contentDescription = "History", tint = Cyan)
-            Text(" History", color = Color.White)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onHistory) {
+                androidx.compose.material3.Icon(Icons.Default.History, contentDescription = "History", tint = Cyan)
+                Text(" History", color = Color.White)
+            }
+            TextButton(onClick = onLogout) { Text("Sign out", color = Muted, fontSize = 11.sp) }
         }
     }
 }
