@@ -1,12 +1,10 @@
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-
 class ChatMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: Literal["system", "user", "assistant"]
     content: str = Field(min_length=1, max_length=8000)
-
 
 class ChatCompletionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -22,4 +20,17 @@ class ChatCompletionRequest(BaseModel):
             raise ValueError("Streaming is not supported in this initial release")
         if sum(len(message.content) for message in self.messages) > 16000:
             raise ValueError("Combined message content exceeds 16000 characters")
+        return self
+
+class MediaTaskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    prompt: str | None = Field(default=None, max_length=8000)
+    language: str | None = Field(default=None, max_length=40)
+    input_url: str | None = Field(default=None, max_length=2048)
+    options: dict[str, str | int | float | bool] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_task_inputs(self):
+        if not self.prompt and not self.input_url:
+            raise ValueError("At least one of prompt or input_url is required")
         return self
