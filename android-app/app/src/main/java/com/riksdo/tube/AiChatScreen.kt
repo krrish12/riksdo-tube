@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,6 +44,7 @@ fun AiChatScreen(onBack: () -> Unit) {
     var conversationId by remember { mutableStateOf(preferences.getString("conversation_id", null)) }
     var draft by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Ask RIKSDO AI a question.") }
     val scope = rememberCoroutineScope()
 
@@ -89,6 +91,41 @@ fun AiChatScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = { Text("Delete saved conversation?") },
+            text = { Text("This permanently deletes the conversation and all its messages from the RIKSDO server.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmation = false
+                        val id = conversationId
+                        if (id != null && !loading) {
+                            loading = true
+                            scope.launch {
+                                try {
+                                    RiksdoApiClient.service.deleteAiConversation(id)
+                                    conversationId = null
+                                    preferences.edit().remove("conversation_id").apply()
+                                    messages.clear()
+                                    status = "Conversation permanently deleted."
+                                } catch (_: Exception) {
+                                    status = "Could not delete the saved conversation. Please retry."
+                                } finally {
+                                    loading = false
+                                }
+                            }
+                        }
+                    }
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }) { Text("Cancel") }
+            }
+        )
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -142,7 +179,7 @@ fun AiChatScreen(onBack: () -> Unit) {
             enabled = draft.isNotBlank() && !loading,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (loading) "Thinking…" else "Send message")
+            Text(if (loading) "Working…" else "Send message")
         }
         TextButton(
             onClick = {
@@ -156,6 +193,12 @@ fun AiChatScreen(onBack: () -> Unit) {
             enabled = !loading
         ) {
             Text("Start new conversation")
+        }
+        TextButton(
+            onClick = { showDeleteConfirmation = true },
+            enabled = conversationId != null && !loading
+        ) {
+            Text("Delete saved conversation", color = Color(0xFFFF8A8A))
         }
     }
 }
