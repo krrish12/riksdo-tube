@@ -28,6 +28,9 @@ data class VideoJobResponse(
 
 data class ApiHealthResponse(val status: String)
 
+data class AiChatRequest(val message: String)
+data class AiChatResponse(val model: String, val response: String)
+
 interface RiksdoApi {
     @GET("actuator/health")
     suspend fun getHealth(): ApiHealthResponse
@@ -37,6 +40,9 @@ interface RiksdoApi {
 
     @GET("api/v1/video-jobs/{jobId}")
     suspend fun getVideoJob(@Path("jobId") jobId: String): VideoJobResponse
+
+    @POST("api/v1/ai/chat")
+    suspend fun chat(@Body request: AiChatRequest): AiChatResponse
 }
 
 object RiksdoApiClient {
