@@ -8,6 +8,12 @@ on:
     paths:
       - "android-app/**"
       - ".github/workflows/android-apk.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "android-app/**"
+      - ".github/workflows/android-apk.yml"
 
 permissions:
   contents: read
@@ -29,8 +35,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # The GitHub-hosted Ubuntu runner already includes Android command-line tools.
-      # Do not use setup-android: its default behavior requests the removed "tools" package.
       - name: Add Android SDK tools to PATH
         run: |
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
