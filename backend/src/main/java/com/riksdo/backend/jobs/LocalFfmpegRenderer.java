@@ -10,10 +10,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-/**
- * CPU-only storyboard renderer. It creates a short MP4 from three title/story
- * cards using the locally installed FFmpeg binary; it is not a generative AI model.
- */
 @Component
 public class LocalFfmpegRenderer {
     private final String ffmpegPath;
@@ -28,10 +24,10 @@ public class LocalFfmpegRenderer {
 
     public Path render(UUID jobId, String prompt, String language) throws IOException, InterruptedException {
         Files.createDirectories(outputDir);
-        Path work = Files.createTempDirectory(outputDir, jobId.toString() + "-");
+        Path work = Files.createTempDirectory(outputDir, jobId + "-");
         Path concat = work.resolve("concat.txt");
         String[] cards = {
-            "RIKSDO TUBE | " + language + "\\n" + wrap(prompt, 42, 3),
+            "RIKSDO TUBE | " + language + "\n" + wrap(prompt, 42, 3),
             "THE STORY\nA cinematic sequence\nSmooth visual transitions",
             "CREATED WITH RIKSDO TUBE\nYour idea. Your story."
         };
@@ -79,7 +75,7 @@ public class LocalFfmpegRenderer {
         int lines = 1;
         for (String word : words) {
             if (line.length() + word.length() + 1 > width && line.length() > 0) {
-                out.append(line).append("\\n");
+                out.append(line).append("\n");
                 line.setLength(0);
                 if (++lines > maxLines) break;
             }
