@@ -21,7 +21,9 @@ data class VideoJobResponse(
     val prompt: String,
     val language: String,
     val sourceType: String,
-    val createdAt: String
+    val createdAt: String,
+    val videoUrl: String? = null,
+    val errorMessage: String? = null
 )
 
 data class ApiHealthResponse(val status: String)
