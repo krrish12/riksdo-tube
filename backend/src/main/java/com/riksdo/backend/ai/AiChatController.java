@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -14,9 +15,11 @@ import java.util.UUID;
 @ConditionalOnProperty(prefix = "riksdo.ai", name = "enabled", havingValue = "true")
 public class AiChatController {
     private final AiConversationService conversations;
+    private final AiPlatformClient aiPlatform;
 
-    public AiChatController(AiConversationService conversations) {
+    public AiChatController(AiConversationService conversations, AiPlatformClient aiPlatform) {
         this.conversations = conversations;
+        this.aiPlatform = aiPlatform;
     }
 
     @PostMapping("/chat")
@@ -39,5 +42,20 @@ public class AiChatController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteConversation(@PathVariable UUID conversationId, HttpServletRequest http) {
         conversations.deleteConversation(conversationId, AuthenticatedUser.require(http));
+    }
+
+    @GetMapping("/capabilities")
+    public Map<String, Object> capabilities(HttpServletRequest http) {
+        AuthenticatedUser.require(http);
+        return aiPlatform.capabilities();
+    }
+
+    @PostMapping("/media/{modality}")
+    public Map<String, Object> generateMedia(
+            @PathVariable String modality,
+            @Valid @RequestBody AiMediaTaskRequest request,
+            HttpServletRequest http) {
+        AuthenticatedUser.require(http);
+        return aiPlatform.generateMedia(modality, request);
     }
 }
