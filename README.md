@@ -44,7 +44,7 @@ RIKSDO_AI_BASE_URL=http://<private-ai-host>:8090
 RIKSDO_AI_MODEL=Qwen/Qwen3-0.6B
 ```
 
-Then use `POST /api/v1/ai/chat` with `{"message":"Explain Java streams."}`. Never expose the unauthenticated model server port publicly. Add authentication, rate limits and user quotas before enabling this endpoint for public users.
+Then use `POST /api/v1/ai/chat` with `{"message":"Explain Java streams."}`. The model server requires the private `RIKSDO_AI_API_KEY` bearer token, configured as a server-side environment secret on both the AI service and Spring Boot backend. Never put this key in the Android app or source control. This protects service-to-service inference only; per-user authentication, conversation ownership, rate limits and quotas are still required before exposing the Spring Boot AI routes to public users.
 
 ## Default zero-cost CPU video mode
 
