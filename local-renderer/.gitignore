@@ -1,0 +1,5 @@
+.env
+workflow_api.json
+outputs/
+__pycache__/
+*.pyc
