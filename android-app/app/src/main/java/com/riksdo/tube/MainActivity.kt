@@ -1,6 +1,7 @@
 package com.riksdo.tube
 
 import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -52,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -425,6 +427,7 @@ private fun HistoryScreen(
     onRefresh: () -> Unit,
     onCreate: () -> Unit
 ) {
+    val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Your projects", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Requests submitted during this app session. Refresh to check their latest server status.", color = Muted, fontSize = 13.sp)
@@ -445,6 +448,14 @@ private fun HistoryScreen(
                         Text("${item.sourceType} JOB • ${items.size - index}", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(item.prompt, color = Color.White, fontSize = 13.sp)
                         Text("${item.language} • ${item.status} • ${item.jobId}", color = Muted, fontSize = 11.sp)
+                        item.errorMessage?.let { Text("Renderer error: $it", color = Color(0xFFFF9B9B), fontSize = 11.sp) }
+                        item.outputUrl?.let { videoUrl ->
+                            Button(onClick = {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(videoUrl)))
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Play generated video")
+                            }
+                        }
                     }
                 }
             }
