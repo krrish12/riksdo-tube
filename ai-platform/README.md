@@ -63,7 +63,7 @@ Example:
 }
 ```
 
-There is no authentication or per-user quota in this first private-development slice. Do not expose port 8090 to the public internet. Put it on a private network behind an authenticated gateway before public deployment. The Spring Boot gateway is disabled by default.
+The inference endpoint requires a private bearer token configured as `RIKSDO_AI_API_KEY`. The Spring Boot gateway sends the same value from its `RIKSDO_AI_API_KEY` environment variable (`riksdo.ai.api-key`). Keep this value only in server-side environment secrets; never put it in the Android APK or source control. If the key is missing, inference fails closed with HTTP 503; missing or incorrect bearer tokens receive HTTP 401. Health, model-list and capability metadata endpoints remain unauthenticated and reveal no secrets. This is service-to-service authentication only: it does **not** authenticate end users or provide per-user conversation ownership, quotas, or rate limits. Do not expose the Spring Boot AI routes publicly until user authentication and conversation ownership are implemented. The Spring Boot gateway remains disabled by default.
 
 ## Hybrid roadmap
 
