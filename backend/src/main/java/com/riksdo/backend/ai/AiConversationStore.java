@@ -55,6 +55,40 @@ public class AiConversationStore {
     }
 
     @Transactional
+    public PreparedAiChat prepareRetry(UUID conversationId) {
+        Boolean exists = jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM ai_conversations WHERE id = ?)",
+            Boolean.class, conversationId);
+        if (!Boolean.TRUE.equals(exists)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation not found");
+        }
+
+        String lastRole = jdbc.query(
+            "SELECT role FROM ai_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1",
+            rs -> rs.next() ? rs.getString("role") : null,
+            conversationId);
+        if (!"user".equals(lastRole)) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "There is no unanswered user message to retry");
+        }
+
+        List<AiMessage> context = jdbc.query("""
+            SELECT role, content FROM (
+                SELECT id, role, content, created_at
+                FROM ai_messages
+                WHERE conversation_id = ?
+                ORDER BY created_at DESC, id DESC
+                LIMIT ?
+            ) recent
+            ORDER BY created_at ASC, id ASC
+            """,
+            (rs, rowNum) -> new AiMessage(rs.getString("role"), rs.getString("content")),
+            conversationId, MAX_CONTEXT_MESSAGES);
+
+        return new PreparedAiChat(conversationId, context);
+    }
+
+    @Transactional
     public void appendAssistant(UUID conversationId, String response) {
         jdbc.update(
             "INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'assistant', ?)",
