@@ -68,9 +68,10 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
             "vision": {"status": "planned", "candidate": "Qwen/Qwen3-VL-2B-Instruct"},
             "speech": {"status": "planned", "candidate": "Whisper"},
             "text_to_video": {
-                "status": "planned",
+                "status": "unavailable",
                 "candidate": "Wan-AI/Wan2.1-T2V-1.3B",
-                "note": "Requires a compatible GPU worker; not available on phone-only or free CPU hosting.",
+                "required_worker": "compatible GPU worker",
+                "note": "No video-generation worker is connected. The current FFmpeg renderer creates storyboard animations, not AI-generated footage. Phone-only and free CPU hosting cannot run this model.",
             },
         }
 
