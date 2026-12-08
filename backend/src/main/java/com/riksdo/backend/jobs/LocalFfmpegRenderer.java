@@ -11,6 +11,7 @@ import java.nio.file.*;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.Locale;
 
 @Component
 public class LocalFfmpegRenderer {
@@ -21,6 +22,8 @@ public class LocalFfmpegRenderer {
     private static final int FPS = 15;
     private final String ffmpegPath;
     private final Path outputDir;
+    @Value("${riksdo.renderer.tts-path:espeak-ng}")
+    private String ttsPath = "espeak-ng";
 
     public LocalFfmpegRenderer(
             @Value("${riksdo.renderer.ffmpeg-path:ffmpeg}") String ffmpegPath,
@@ -69,16 +72,79 @@ public class LocalFfmpegRenderer {
                 manifest.append("file '").append(segment.toString().replace("'", "'\\''")).append("'\n");
             }
             Files.writeString(concat, manifest, StandardCharsets.UTF_8);
-            Path result = outputDir.resolve(jobId + ".mp4");
+            Path silentVideo = work.resolve("silent-video.mp4");
             log.info("Concatenating rendered scenes; jobId={}", jobId);
             run(List.of(ffmpegPath, "-y", "-threads", "1", "-f", "concat", "-safe", "0",
-                    "-i", concat.toString(), "-c", "copy", "-movflags", "+faststart", result.toString()),
-                    work, jobId, "final concat");
-            log.info("Final MP4 created; jobId={}, path={}, sizeBytes={}", jobId, result, Files.size(result));
+                    "-i", concat.toString(), "-c", "copy", "-movflags", "+faststart", silentVideo.toString()),
+                    work, jobId, "scene concat");
+
+            // Offline speech synthesis: no cloud service, account, or API key is used.
+            Path narration = work.resolve("narration.wav");
+            String speech = narrationText(prompt);
+            String voice = voiceFor(language);
+            try {
+                runTts(List.of(ttsPath, "-v", voice, "-s", "170", "-p", "48", "-a", "165",
+                        "-w", narration.toString(), speech), work, jobId);
+            } catch (IOException voiceError) {
+                if ("en-us".equals(voice)) throw voiceError;
+                log.warn("Offline voice '{}' unavailable; retrying narration in English. jobId={}", voice, jobId);
+                runTts(List.of(ttsPath, "-v", "en-us", "-s", "170", "-p", "48", "-a", "165",
+                        "-w", narration.toString(), speech), work, jobId);
+            }
+
+            Path result = outputDir.resolve(jobId + ".mp4");
+            log.info("Muxing offline narration into final MP4; jobId={}", jobId);
+            run(List.of(ffmpegPath, "-y", "-threads", "1", "-i", silentVideo.toString(),
+                    "-i", narration.toString(), "-map", "0:v:0", "-map", "1:a:0",
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "96k", "-af", "apad",
+                    "-t", "15", "-movflags", "+faststart", result.toString()),
+                    work, jobId, "narration mux");
+            log.info("Final narrated MP4 created; jobId={}, path={}, sizeBytes={}", jobId, result, Files.size(result));
             return result;
         } finally {
             deleteTree(work);
         }
+    }
+
+    private String narrationText(String prompt) {
+        String clean = prompt.replaceAll("[\\r\\n]+", " ").replaceAll("\\s+", " ").trim();
+        if (clean.length() > 150) clean = clean.substring(0, 147).replaceAll("\\s+\\S*$", "") + "...";
+        return "Here is your story. " + clean;
+    }
+
+    private String voiceFor(String language) {
+        String normalized = language == null ? "" : language.toLowerCase(Locale.ROOT);
+        return switch (normalized) {
+            case "hindi", "हिन्दी" -> "hi";
+            case "telugu", "తెలుగు" -> "te";
+            case "tamil", "தமிழ்" -> "ta";
+            case "kannada", "ಕನ್ನಡ" -> "kn";
+            case "malayalam", "മലയാളം" -> "ml";
+            case "bengali", "বাংলা" -> "bn";
+            case "marathi", "मराठी" -> "mr";
+            case "gujarati", "ગુજરાતી" -> "gu";
+            case "punjabi", "ਪੰਜਾਬੀ" -> "pa";
+            case "urdu", "اردو" -> "ur";
+            default -> "en-us";
+        };
+    }
+
+    private void runTts(List<String> command, Path directory, UUID jobId)
+            throws IOException, InterruptedException {
+        Path logFile = directory.resolve("tts.log");
+        log.info("Starting offline speech synthesis; jobId={}", jobId);
+        Process process = new ProcessBuilder(command).directory(directory.toFile())
+                .redirectErrorStream(true).redirectOutput(logFile.toFile()).start();
+        if (!process.waitFor(45, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            throw new IOException("Offline speech synthesis timed out");
+        }
+        if (process.exitValue() != 0 || !Files.isRegularFile(directory.resolve("narration.wav"))) {
+            String output = Files.exists(logFile) ? Files.readString(logFile) : "No speech engine output";
+            throw new IOException("Offline speech synthesis failed: "
+                    + output.substring(0, Math.min(output.length(), 800)));
+        }
+        log.info("Offline speech synthesis completed; jobId={}", jobId);
     }
 
     private void run(List<String> command, Path directory, UUID jobId, String step)
