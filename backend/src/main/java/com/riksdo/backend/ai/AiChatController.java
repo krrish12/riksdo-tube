@@ -23,6 +23,11 @@ public class AiChatController {
         return conversations.chat(request);
     }
 
+    @PostMapping("/chat/{conversationId}/retry")
+    public AiChatResponse retry(@PathVariable UUID conversationId) {
+        return conversations.retry(conversationId);
+    }
+
     @GetMapping("/chat/{conversationId}")
     public AiConversationResponse getConversation(@PathVariable UUID conversationId) {
         return conversations.getConversation(conversationId);

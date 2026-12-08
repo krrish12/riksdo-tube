@@ -47,6 +47,9 @@ interface RiksdoApi {
     @POST("api/v1/ai/chat")
     suspend fun chat(@Body request: AiChatRequest): AiChatResponse
 
+    @POST("api/v1/ai/chat/{conversationId}/retry")
+    suspend fun retryAiChat(@Path("conversationId") conversationId: String): AiChatResponse
+
     @GET("api/v1/ai/chat/{conversationId}")
     suspend fun getAiConversation(@Path("conversationId") conversationId: String): AiConversationResponse
 

@@ -33,11 +33,30 @@ public class AiConversationStore {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation not found");
             }
         }
-
         jdbc.update(
             "INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'user', ?)",
             conversationId, request.message());
+        return preparedContext(conversationId);
+    }
 
+    @Transactional
+    public PreparedAiChat prepareRetry(UUID conversationId) {
+        Boolean exists = jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM ai_conversations WHERE id = ?)",
+            Boolean.class, conversationId);
+        if (!Boolean.TRUE.equals(exists)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation not found");
+        }
+        String latestRole = jdbc.queryForObject(
+            "SELECT role FROM ai_messages WHERE conversation_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
+            String.class, conversationId);
+        if (!"user".equals(latestRole)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "There is no unanswered user message to retry");
+        }
+        return preparedContext(conversationId);
+    }
+
+    private PreparedAiChat preparedContext(UUID conversationId) {
         List<AiMessage> context = jdbc.query("""
             SELECT role, content FROM (
                 SELECT id, role, content, created_at
@@ -50,7 +69,6 @@ public class AiConversationStore {
             """,
             (rs, rowNum) -> new AiMessage(rs.getString("role"), rs.getString("content")),
             conversationId, MAX_CONTEXT_MESSAGES);
-
         return new PreparedAiChat(conversationId, context);
     }
 
@@ -74,5 +92,10 @@ public class AiConversationStore {
             (rs, rowNum) -> new AiMessage(rs.getString("role"), rs.getString("content")),
             conversationId);
         return new AiConversationResponse(conversationId, messages);
+    }
+
+    @Transactional
+    public void deleteConversation(UUID conversationId) {
+        jdbc.update("DELETE FROM ai_conversations WHERE id = ?", conversationId);
     }
 }
