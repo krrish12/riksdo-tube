@@ -64,10 +64,12 @@ def test_streaming_is_explicitly_rejected():
     assert response.status_code == 422
 
 
-def test_capabilities_do_not_claim_future_models_are_live():
+def test_capabilities_do_not_claim_video_generation_is_available_without_worker():
     payload = client.get("/capabilities").json()
     assert payload["chat"]["status"] == "available"
-    assert payload["text_to_video"]["status"] == "planned"
+    assert payload["text_to_video"]["status"] == "unavailable"
+    assert payload["text_to_video"]["required_worker"] == "compatible GPU worker"
+    assert "not AI-generated footage" in payload["text_to_video"]["note"]
 
 
 def test_chat_rejects_missing_bearer_token():
