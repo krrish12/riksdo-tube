@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import secrets
 import time
 import uuid
 from typing import Protocol
@@ -24,13 +25,14 @@ class ChatEngine(Protocol):
     def generate(self, messages: list[dict[str, str]], max_tokens: int, temperature: float) -> str: ...
 
 
-def create_app(engine: ChatEngine | None = None) -> FastAPI:
+def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> FastAPI:
     app = FastAPI(
         title="RIKSDO AI Platform",
         version="0.1.0",
         description="Self-hosted, open-weight AI inference gateway. Model weights are not bundled.",
     )
     app.state.engine = engine or QwenChatEngine(MODEL_ID)
+    app.state.api_key = api_key if api_key is not None else os.getenv("RIKSDO_AI_API_KEY", "")
 
     @app.get("/health")
     async def health(request: Request):
@@ -70,6 +72,13 @@ def create_app(engine: ChatEngine | None = None) -> FastAPI:
 
     @app.post("/v1/chat/completions")
     async def chat(body: ChatCompletionRequest, request: Request):
+        configured_key = request.app.state.api_key
+        if not configured_key:
+            raise HTTPException(status_code=503, detail="AI inference is disabled until RIKSDO_AI_API_KEY is configured")
+        supplied_key = request.headers.get("Authorization", "")
+        expected = f"Bearer {configured_key}"
+        if not secrets.compare_digest(supplied_key, expected):
+            raise HTTPException(status_code=401, detail="Invalid or missing bearer token")
         active = request.app.state.engine
         if body.model not in (active.model_id, "riksdo-chat"):
             raise HTTPException(status_code=400, detail=f"Unsupported model. Use {active.model_id}.")
