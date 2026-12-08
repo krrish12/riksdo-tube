@@ -8,15 +8,16 @@ import static org.mockito.Mockito.*;
 
 class AiConversationDeleteTest {
     @Test
-    void delegatesConversationDeletionToStore() {
+    void delegatesConversationDeletionToStoreForAuthenticatedOwner() {
         AiConversationStore conversations = mock(AiConversationStore.class);
         AiPlatformClient aiPlatform = mock(AiPlatformClient.class);
         AiConversationService service = new AiConversationService(conversations, aiPlatform);
         UUID conversationId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
 
-        service.deleteConversation(conversationId);
+        service.deleteConversation(conversationId, ownerId);
 
-        verify(conversations).deleteConversation(conversationId);
+        verify(conversations).deleteConversation(conversationId, ownerId);
         verifyNoInteractions(aiPlatform);
     }
 }
