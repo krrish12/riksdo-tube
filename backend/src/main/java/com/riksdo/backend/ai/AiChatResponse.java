@@ -1,3 +1,5 @@
 package com.riksdo.backend.ai;
 
-public record AiChatResponse(String model, String response) {}
+import java.util.UUID;
+
+public record AiChatResponse(UUID conversationId, String model, String response) {}
