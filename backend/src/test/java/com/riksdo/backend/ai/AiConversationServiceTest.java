@@ -32,6 +32,49 @@ class AiConversationServiceTest {
     }
 
     @Test
+    void completesRetryAndReleasesItsClaimAtomically() {
+        AiConversationStore store = mock(AiConversationStore.class);
+        AiPlatformClient model = mock(AiPlatformClient.class);
+        AiConversationService service = new AiConversationService(store, model);
+        UUID id = UUID.randomUUID();
+        List<AiMessage> context = List.of(new AiMessage("user", "Try again"));
+        when(store.prepareRetry(id)).thenReturn(new PreparedAiChat(id, context));
+        when(model.chat(context)).thenReturn(new AiChatResponse(null, "Qwen", "Recovered"));
+
+        AiChatResponse response = service.retry(id);
+
+        assertEquals(id, response.conversationId());
+        assertEquals("Recovered", response.response());
+        var order = inOrder(store, model);
+        order.verify(store).prepareRetry(id);
+        order.verify(model).chat(context);
+        order.verify(store).completeRetry(id, "Recovered");
+        verify(store, never()).appendAssistant(any(), anyString());
+        verify(store, never()).releaseRetry(id);
+    }
+
+    @Test
+    void releasesRetryClaimWhenModelInferenceFails() {
+        AiConversationStore store = mock(AiConversationStore.class);
+        AiPlatformClient model = mock(AiPlatformClient.class);
+        AiConversationService service = new AiConversationService(store, model);
+        UUID id = UUID.randomUUID();
+        List<AiMessage> context = List.of(new AiMessage("user", "Try again"));
+        when(store.prepareRetry(id)).thenReturn(new PreparedAiChat(id, context));
+        when(model.chat(context)).thenThrow(new IllegalStateException("model offline"));
+
+        try {
+            service.retry(id);
+        } catch (IllegalStateException expected) {
+            // The retry claim is released so the user can try again.
+        }
+
+        verify(store).prepareRetry(id);
+        verify(store).releaseRetry(id);
+        verify(store, never()).completeRetry(any(), anyString());
+    }
+
+    @Test
     void doesNotPersistAssistantMessageWhenInferenceFails() {
         AiConversationStore store = mock(AiConversationStore.class);
         AiPlatformClient model = mock(AiPlatformClient.class);
