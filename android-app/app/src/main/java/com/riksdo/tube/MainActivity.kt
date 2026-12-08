@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import com.riksdo.tube.data.AiCapabilitiesResponse
 import com.riksdo.tube.data.CreateVideoJobRequest
 import com.riksdo.tube.data.RiksdoApiClient
 import com.riksdo.tube.data.VideoJobResponse
@@ -148,6 +149,8 @@ private fun RiksdoApp() {
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
     val history = remember { mutableStateListOf<VideoJobResponse>() }
     var backendStatus by remember { mutableStateOf("CHECKING") }
+    var aiCapabilities by remember { mutableStateOf<AiCapabilitiesResponse?>(null) }
+    var capabilityMessage by remember { mutableStateOf("Checking connected model workers…") }
     var historyMessage by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
@@ -155,6 +158,12 @@ private fun RiksdoApp() {
             RiksdoApiClient.service.getHealth().status.uppercase()
         } catch (_: Exception) {
             "OFFLINE"
+        }
+        try {
+            aiCapabilities = RiksdoApiClient.service.getAiCapabilities()
+            capabilityMessage = "Live capability status from RIKSDO AI backend."
+        } catch (_: Exception) {
+            capabilityMessage = "AI platform is not connected or is disabled on the backend."
         }
     }
 
@@ -211,12 +220,21 @@ private fun RiksdoApp() {
                         onAiChat = { screen = AppScreen.AI_CHAT },
                         language = selectedLanguage,
                         backendStatus = backendStatus,
+                        aiCapabilities = aiCapabilities,
+                        capabilityMessage = capabilityMessage,
                         onCheckBackend = {
                             scope.launch {
                                 backendStatus = try {
                                     RiksdoApiClient.service.getHealth().status.uppercase()
                                 } catch (_: Exception) {
                                     "OFFLINE"
+                                }
+                                try {
+                                    aiCapabilities = RiksdoApiClient.service.getAiCapabilities()
+                                    capabilityMessage = "Live capability status from RIKSDO AI backend."
+                                } catch (_: Exception) {
+                                    aiCapabilities = null
+                                    capabilityMessage = "AI platform is not connected or is disabled on the backend."
                                 }
                             }
                         }
@@ -317,6 +335,8 @@ private fun HomeScreen(
     onAiChat: () -> Unit,
     language: String,
     backendStatus: String,
+    aiCapabilities: AiCapabilitiesResponse?,
+    capabilityMessage: String,
     onCheckBackend: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -335,6 +355,22 @@ private fun HomeScreen(
                     Text(backendStatus, color = if (backendStatus == "UP") Cyan else Muted, fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedButton(onClick = onCheckBackend) { Text("Test connection") }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF131827)), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("CONNECTED AI MODELS", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text(capabilityMessage, color = Muted, fontSize = 11.sp)
+                if (aiCapabilities == null) {
+                    Text("Model availability could not be loaded.", color = Muted, fontSize = 12.sp)
+                } else {
+                    CapabilityRow("AI chat", aiCapabilities.chat.status)
+                    CapabilityRow("Image understanding", aiCapabilities.vision.status)
+                    CapabilityRow("Speech recognition", aiCapabilities.speech_to_text.status)
+                    CapabilityRow("Natural voice", aiCapabilities.text_to_speech.status)
+                    CapabilityRow("Text to video", aiCapabilities.text_to_video.status)
+                    CapabilityRow("Image to video", aiCapabilities.image_to_video.status)
+                }
             }
         }
         Card(
@@ -377,6 +413,24 @@ private fun HomeScreen(
             Text("  View recent projects")
         }
         Text("MODEL WORKERS CONNECT AS THEY BECOME AVAILABLE", modifier = Modifier.align(Alignment.CenterHorizontally), color = Color(0xFF737A91), fontSize = 9.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun CapabilityRow(label: String, status: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = Color.White, fontSize = 12.sp)
+        val available = status.equals("available", ignoreCase = true)
+        Text(
+            status.uppercase(),
+            color = if (available) Cyan else Color(0xFFFFB86B),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
