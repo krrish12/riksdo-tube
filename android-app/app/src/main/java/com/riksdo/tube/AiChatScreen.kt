@@ -1,9 +1,7 @@
 package com.riksdo.tube
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +14,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -37,17 +37,65 @@ private data class AiChatLine(val fromUser: Boolean, val text: String)
 
 @Composable
 fun AiChatScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("riksdo_ai_chat", 0) }
     val messages = remember { mutableStateListOf<AiChatLine>() }
+    var conversationId by remember { mutableStateOf(preferences.getString("conversation_id", null)) }
     var draft by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Ask RIKSDO AI a question.") }
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(Unit) {
+        val savedId = conversationId
+        if (savedId != null) {
+            try {
+                val history = RiksdoApiClient.service.getAiConversation(savedId)
+                messages.clear()
+                history.messages.forEach { item ->
+                    messages.add(AiChatLine(item.role == "user", item.content))
+                }
+                status = "Conversation restored"
+            } catch (_: Exception) {
+                status = "Saved conversation could not be restored. Start a new chat if needed."
+            }
+        }
+    }
+
+    val sendMessage: () -> Unit = {
+        val question = draft.trim()
+        if (question.isNotEmpty() && !loading) {
+            draft = ""
+            messages.add(AiChatLine(true, question))
+            loading = true
+            status = "RIKSDO AI is responding…"
+            scope.launch {
+                try {
+                    val answer = RiksdoApiClient.service.chat(AiChatRequest(question, conversationId))
+                    conversationId = answer.conversationId
+                    preferences.edit().putString("conversation_id", answer.conversationId).apply()
+                    messages.add(AiChatLine(false, answer.response))
+                    status = "Response from model: ${answer.model}"
+                } catch (error: HttpException) {
+                    status = when (error.code()) {
+                        404 -> "AI endpoint or saved conversation was not found. Start a new chat."
+                        503 -> "AI service is disabled or unavailable. Enable it after deploying the model."
+                        else -> "AI request failed (HTTP ${error.code()}). Please retry."
+                    }
+                } catch (_: Exception) {
+                    status = "Could not reach RIKSDO AI. Check the backend connection and try again."
+                } finally {
+                    loading = false
+                }
+            }
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(onClick = onBack) { Text("← Back to studio", color = Color(0xFF9B87FF)) }
         Text("RIKSDO AI", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Chat powered by the connected RIKSDO AI service. Model access must be enabled on the backend.",
+            "Your conversation is saved on the RIKSDO server and can be restored on this device.",
             color = Color(0xFFB8BDCE),
             fontSize = 13.sp
         )
@@ -87,69 +135,27 @@ fun AiChatScreen(onBack: () -> Unit) {
             placeholder = { Text("Message RIKSDO AI…") },
             shape = RoundedCornerShape(16.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = {
-                if (draft.isNotBlank() && !loading) {
-                    val question = draft.trim()
-                    draft = ""
-                    messages.add(AiChatLine(true, question))
-                    loading = true
-                    status = "RIKSDO AI is responding…"
-                    scope.launch {
-                        try {
-                            val answer = RiksdoApiClient.service.chat(AiChatRequest(question))
-                            messages.add(AiChatLine(false, answer.response))
-                            status = "Response from model: ${answer.model}"
-                        } catch (error: HttpException) {
-                            status = when (error.code()) {
-                                404 -> "AI chat endpoint is unavailable. Update the backend deployment."
-                                503 -> "AI service is disabled or unavailable. Enable RIKSDO_AI_ENABLED and connect the model server."
-                                else -> "AI request failed (HTTP ${error.code()}). Please retry."
-                            }
-                        } catch (_: Exception) {
-                            status = "Could not reach RIKSDO AI. Check the backend connection and try again."
-                        } finally {
-                            loading = false
-                        }
-                    }
-                }
-            })
+            keyboardActions = KeyboardActions(onSend = { sendMessage() })
         )
         Button(
-            onClick = {
-                val question = draft.trim()
-                if (question.isNotEmpty() && !loading) {
-                    draft = ""
-                    messages.add(AiChatLine(true, question))
-                    loading = true
-                    status = "RIKSDO AI is responding…"
-                    scope.launch {
-                        try {
-                            val answer = RiksdoApiClient.service.chat(AiChatRequest(question))
-                            messages.add(AiChatLine(false, answer.response))
-                            status = "Response from model: ${answer.model}"
-                        } catch (error: HttpException) {
-                            status = when (error.code()) {
-                                404 -> "AI chat endpoint is unavailable. Update the backend deployment."
-                                503 -> "AI service is disabled or unavailable. Enable RIKSDO_AI_ENABLED and connect the model server."
-                                else -> "AI request failed (HTTP ${error.code()}). Please retry."
-                            }
-                        } catch (_: Exception) {
-                            status = "Could not reach RIKSDO AI. Check the backend connection and try again."
-                        } finally {
-                            loading = false
-                        }
-                    }
-                }
-            },
+            onClick = { sendMessage() },
             enabled = draft.isNotBlank() && !loading,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(if (loading) "Thinking…" else "Send message")
         }
-        Text(
-            "Note: Each message is currently sent independently; conversation memory and streaming are not implemented yet.",
-            color = Color(0xFF8E96AC),
-            fontSize = 11.sp
-        )
+        TextButton(
+            onClick = {
+                if (!loading) {
+                    conversationId = null
+                    preferences.edit().remove("conversation_id").apply()
+                    messages.clear()
+                    status = "New conversation ready."
+                }
+            },
+            enabled = !loading
+        ) {
+            Text("Start new conversation")
+        }
     }
 }
