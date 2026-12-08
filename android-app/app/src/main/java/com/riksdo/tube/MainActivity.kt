@@ -66,7 +66,7 @@ private val Violet = Color(0xFF9B87FF)
 private val Cyan = Color(0xFF61D9E8)
 private val Muted = Color(0xFFB8BDCE)
 
-private enum class AppScreen { HOME, TEXT_CREATE, IMAGE_CREATE, HISTORY }
+private enum class AppScreen { HOME, TEXT_CREATE, IMAGE_CREATE, HISTORY, AI_CHAT }
 
 private fun buildEnhancedPrompt(prompt: String, language: String): String {
     val idea = prompt.trim().trimEnd('.')
@@ -164,6 +164,7 @@ private fun RiksdoApp() {
                         onText = { prompt = ""; screen = AppScreen.TEXT_CREATE },
                         onImage = { prompt = ""; screen = AppScreen.IMAGE_CREATE },
                         onHistory = { screen = AppScreen.HISTORY; refreshHistory() },
+                        onAiChat = { screen = AppScreen.AI_CHAT },
                         language = selectedLanguage,
                         backendStatus = backendStatus,
                         onCheckBackend = {
@@ -228,6 +229,7 @@ private fun RiksdoApp() {
                         onRefresh = refreshHistory,
                         onCreate = { screen = AppScreen.HOME }
                     )
+                    AppScreen.AI_CHAT -> AiChatScreen(onBack = { screen = AppScreen.HOME })
                 }
             }
             BottomBar(
@@ -264,6 +266,7 @@ private fun HomeScreen(
     onText: () -> Unit,
     onImage: () -> Unit,
     onHistory: () -> Unit,
+    onAiChat: () -> Unit,
     language: String,
     backendStatus: String,
     onCheckBackend: () -> Unit
@@ -300,6 +303,9 @@ private fun HomeScreen(
                 OutlinedButton(onClick = onImage, modifier = Modifier.fillMaxWidth()) {
                     androidx.compose.material3.Icon(Icons.Default.Collections, contentDescription = null)
                     Text("  Animate an image")
+                }
+                OutlinedButton(onClick = onAiChat, modifier = Modifier.fillMaxWidth()) {
+                    Text("  Chat with RIKSDO AI")
                 }
             }
         }
