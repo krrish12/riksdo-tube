@@ -348,64 +348,41 @@ private fun RiksdoApp() {
                         isGenerating = aiVideoGenerating,
                         onCheckStatus = checkAiVideoStatus,
                         onBack = { if (!aiVideoGenerating) screen = AppScreen.HOME },
-                        onGenerate = { acknowledged ->
-                            if (!aiVideoGenerating && aiVideoPrompt.isNotBlank() && acknowledged) {
+                        onGenerate = { _ ->
+                            if (!aiVideoGenerating && aiVideoPrompt.isNotBlank()) {
                                 aiVideoGenerating = true
                                 scope.launch {
-                                aiVideoOutputUrl = null
-                                aiVideoMessage = "Submitting to fal.ai Wan 2.7…"
-                                try {
-                                    var result = RiksdoApiClient.service.generateCloudVideo(
-                                        com.riksdo.tube.data.CloudVideoRequest(
-                                            prompt = aiVideoPrompt.trim(),
-                                            duration = 5,
-                                            resolution = "720p",
-                                            aspect_ratio = "16:9",
-                                            cost_acknowledged = acknowledged
+                                    aiVideoOutputUrl = null
+                                    aiVideoMessage = "Submitting to RIKSDO free GPU worker…"
+                                    try {
+                                        val result = RiksdoApiClient.service.generateAiMedia(
+                                            "text_to_video",
+                                            com.riksdo.tube.data.AiMediaTaskRequest(
+                                                prompt = aiVideoPrompt.trim(),
+                                                language = selectedLanguage,
+                                                options = mapOf(
+                                                    "duration_seconds" to aiVideoDuration.toString(),
+                                                    "resolution" to "480p",
+                                                    "aspect_ratio" to "16:9"
+                                                )
+                                            )
                                         )
-                                    )
-                                    val jobId = result["job_id"]?.toString()
-                                    aiVideoJobId = jobId
-                                    var status = result["status"]?.toString()?.lowercase() ?: "submitted"
-                                    var output = result["video_url"]?.toString() ?: result["output_url"]?.toString()
-                                    aiVideoMessage = "Cloud provider response: $status" + (jobId?.let { " • Job $it" } ?: "")
-                                    if (jobId != null && output.isNullOrBlank() && status !in listOf("completed", "succeeded", "success", "failed", "error", "cancelled")) {
-                                        for (attempt in 0 until 40) {
-                                            delay(3000)
-                                            result = RiksdoApiClient.service.getCloudVideoJobStatus(jobId)
-                                            status = result["status"]?.toString()?.lowercase() ?: "processing"
-                                            val progress = result["progress"]?.toString()
-                                            output = result["video_url"]?.toString() ?: result["output_url"]?.toString()
-                                            aiVideoMessage = "Generation status: $status" + (progress?.let { " • $it" } ?: "")
-                                            if (!output.isNullOrBlank() || status in listOf("completed", "succeeded", "success", "failed", "error", "cancelled")) break
+                                        val jobId = result["job_id"]?.toString() ?: result["id"]?.toString()
+                                        aiVideoJobId = jobId
+                                        val output = result["video_url"]?.toString() ?: result["output_url"]?.toString()
+                                        if (!output.isNullOrBlank()) {
+                                            aiVideoOutputUrl = if (output.startsWith("https://") || output.startsWith("http://")) output
+                                                else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + output
+                                            aiVideoMessage = "RIKSDO worker completed the requested video."
+                                        } else {
+                                            val status = result["status"]?.toString() ?: "accepted"
+                                            aiVideoMessage = "Worker response: $status" + (jobId?.let { " • Job $it" } ?: "")
                                         }
+                                    } catch (error: Exception) {
+                                        aiVideoMessage = "Free text-to-video worker is not available. No paid provider was contacted. ${error.message ?: "Worker request failed."}"
+                                    } finally {
+                                        aiVideoGenerating = false
                                     }
-                                    if (!output.isNullOrBlank()) {
-                                        aiVideoOutputUrl = if (output!!.startsWith("https://") || output.startsWith("http://")) output else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + output
-                                        aiVideoMessage = "Cloud provider returned a generated video."
-                                    } else if (status in listOf("failed", "error", "cancelled")) {
-                                        aiVideoMessage = "Cloud provider reported $status: ${result["error"] ?: result["error_message"] ?: "No details supplied"}"
-                                    } else {
-                                        aiVideoMessage += " • Still processing or no output URL returned."
-                                    }
-                                } catch (error: Exception) {
-                                    val responseBody = (error as? HttpException)?.response()?.errorBody()?.string().orEmpty()
-                                    val combined = "${error.message.orEmpty()} ${responseBody}".lowercase()
-                                    aiVideoMessage = when {
-                                        "video_queue_full" in combined || "queue is full" in combined ->
-                                            "fal.ai queue is currently busy. Your video was not generated; check job status before retrying."
-                                        "429" in combined || "rate limit" in combined || "quota" in combined ->
-                                            "fal.ai rate limit or account credit limit reached. Check your fal.ai account before retrying."
-                                        "503" in combined || "service unavailable" in combined ->
-                                            "fal.ai video service is temporarily unavailable. Please check status before retrying."
-                                        responseBody.isNotBlank() ->
-                                            "Cloud video request failed: ${responseBody.take(500)}"
-                                        else ->
-                                            "Cloud video request failed: ${error.message ?: "network error"}. Check your connection and server status."
-                                    }
-                                } finally {
-                                    aiVideoGenerating = false
-                                }
                                 }
                             }
                         }
@@ -742,35 +719,18 @@ private fun AiVideoScreen(
     message: String,
     outputUrl: String?,
     jobId: String?,
+    durationSeconds: Int,
+    onDurationChange: (Int) -> Unit,
     isGenerating: Boolean,
     onCheckStatus: () -> Unit,
     onBack: () -> Unit,
     onGenerate: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
-    var priceEstimate by remember { mutableStateOf<String?>(null) }
-    var priceMessage by remember { mutableStateOf("Checking fal.ai pricing…") }
-    var costAcknowledged by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        try {
-            val status = RiksdoApiClient.service.getCloudVideoProviderStatus()
-            val pricing = status["pricing"] as? Map<*, *>
-            val unitPrice = (pricing?.get("unit_price") as? Number)?.toDouble()
-            val currency = pricing?.get("currency")?.toString() ?: "USD"
-            if (status["ready"] == true && unitPrice != null) {
-                priceEstimate = String.format(java.util.Locale.US, "%.4f %s", unitPrice * 5, currency)
-                priceMessage = "Estimated price for a 5-second 720p clip. Final charge may vary."
-            } else {
-                priceMessage = status["message"]?.toString() ?: "fal.ai pricing is not available."
-            }
-        } catch (error: Exception) {
-            priceMessage = "Could not verify fal.ai pricing: ${error.message ?: "connection error"}"
-        }
-    }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = onBack) { Text("← Back to home", color = Violet) }
         Text("AI video generation", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Text("Sends a real Wan 2.7 text-to-video request through fal.ai. Review the live price and explicitly acknowledge the cost before generation. No storyboard fallback is presented as AI footage.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+        Text("Creates generated footage only when a RIKSDO-controlled free GPU worker is connected. No paid provider or storyboard fallback is used.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
         OutlinedTextField(
             value = prompt,
             onValueChange = onPromptChange,
@@ -779,14 +739,17 @@ private fun AiVideoScreen(
             placeholder = { Text("Describe the video you want to generate…") },
             shape = RoundedCornerShape(16.dp)
         )
-        Text(priceEstimate?.let { "Estimated generation cost: $it" } ?: priceMessage, color = Muted, fontSize = 12.sp)
-        Text("fal.ai uses prepaid credits. Generation is not free.", color = Color(0xFFFFC27A), fontSize = 11.sp)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = costAcknowledged, onCheckedChange = { costAcknowledged = it }, enabled = priceEstimate != null && !isGenerating)
-            Text("I reviewed the estimate and authorize this generation.", color = Color.White, fontSize = 11.sp)
+        Text("VIDEO LENGTH", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(5, 10, 15, 30, 60).forEach { seconds ->
+                OutlinedButton(onClick = { onDurationChange(seconds) }, enabled = !isGenerating, modifier = Modifier.weight(1f)) {
+                    Text(if (durationSeconds == seconds) "${seconds}s ✓" else "${seconds}s")
+                }
+            }
         }
-        Button(onClick = { onGenerate(costAcknowledged) }, enabled = prompt.isNotBlank() && !isGenerating && priceEstimate != null && costAcknowledged, modifier = Modifier.fillMaxWidth()) {
-            Text(if (isGenerating) "Generating… please wait" else "Generate with cloud AI")
+        Text("Selected output: ${durationSeconds} seconds • 480p • 16:9 • free-worker only", color = Muted, fontSize = 12.sp)
+        Button(onClick = { onGenerate(true) }, enabled = prompt.isNotBlank() && !isGenerating, modifier = Modifier.fillMaxWidth()) {
+            Text(if (isGenerating) "Submitting…" else "Generate with RIKSDO free GPU")
         }
         if (isGenerating) {
             Text("This request is active. Keep the app open while RIKSDO checks the provider job.", color = Muted, fontSize = 11.sp)
