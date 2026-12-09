@@ -29,7 +29,7 @@ def capability_status(modality: str) -> dict:
         "worker_configured": configured,
         "required_env": config["env"],
         "api": f"/v1/media/{modality}",
-        "note": "RIKSDO-owned worker URL is configured; generation depends on its health." if url else "No RIKSDO-owned model worker is connected. This capability is unavailable; no external hosted model is used.",
+        "note": "RIKSDO-owned worker URL is configured; generation depends on the worker health." if url else "No RIKSDO-owned model worker is connected. This capability is unavailable; no external hosted model is used.",
     }
 
 
@@ -37,3 +37,4 @@ def all_capabilities(chat_enabled: bool) -> dict:
     result = {"chat": {"status": "configured" if chat_enabled else "disabled", "model": os.getenv("RIKSDO_MODEL_ID", "Qwen/Qwen3-0.6B"), "api": "/v1/chat/completions"}}
     result.update({name: capability_status(name) for name in WORKERS})
     return result
+"
