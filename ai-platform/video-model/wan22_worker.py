@@ -228,7 +228,7 @@ def _run_job(job_id: str, modality: str, prompt: str, input_url: str | None, opt
                     })
 
             manifest = work_dir / "concat.txt"
-            manifest.write_text("".join(f"file '{item.as_posix()}'\\n" for item in segment_files), encoding="utf-8")
+            manifest.write_text("".join(f"file '{item.as_posix()}'\n" for item in segment_files), encoding="utf-8")
             composed = subprocess.run(
                 [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(manifest),
                  "-t", str(duration_seconds), "-c:v", "libx264", "-preset", "veryfast",
