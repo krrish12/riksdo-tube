@@ -42,6 +42,7 @@ Configure the existing AI gateway's `RIKSDO_VIDEO_WORKER_URL` to this worker and
 
 - Small 64x64, 8-frame output only.
 - Hashed word IDs are a basic conditioning baseline, not a language encoder.
+- Training drops text conditioning for 10% of examples and inference supports classifier-free guidance (default scale 1.5, bounded 0–5). This is an experimental conditioning technique, not evidence of prompt accuracy or cinematic quality.
 - Worker v0 runs inference synchronously and stores job state in memory.
 - No training videos or checkpoint are included in Git.
 - Do not advertise cinematic generation or production readiness until a trained checkpoint, durable job queue, persistent media storage, and quality tests exist.
