@@ -20,6 +20,7 @@ Wan2.2 TI2V-5B supports text-to-video and image-to-video at 720p and 24 FPS. The
    - `RIKSDO_VIDEO_OUTPUT_DIR`: persistent directory for generated MP4 files.
    - `RIKSDO_VIDEO_WORKER_TOKEN`: optional bearer token shared with the RIKSDO gateway.
    - `WAN22_GENERATION_TIMEOUT_SECONDS`: optional timeout; defaults to 2700 seconds.
+   - `WAN22_ALLOWED_IMAGE_HOSTS`: comma-separated exact HTTPS hostnames allowed for image-to-video input downloads (for example, your own object-storage hostname). Redirects are rejected; JPEG and PNG files up to 20 MiB are accepted.
 
 5. Start the adapter:
 
@@ -30,9 +31,13 @@ Wan2.2 TI2V-5B supports text-to-video and image-to-video at 720p and 24 FPS. The
 ### API
 
 - `GET /health` reports whether source code, model weights and a CUDA GPU with at least 24 GiB VRAM are available.
-- `POST /v1/generate` accepts the existing RIKSDO worker payload and returns a queued job.
+- `POST /v1/generate` accepts the existing RIKSDO worker payload and returns a queued job. Set `modality` to `text_to_video` for text-only generation, or `image_to_video` with an `input_url` for image animation.
 - `GET /v1/jobs/{job_id}` returns the job status.
 - `GET /outputs/{job_id}.mp4` serves the generated video.
+
+Image-to-video input URLs must use HTTPS and their exact hostname must be listed in `WAN22_ALLOWED_IMAGE_HOSTS`. The worker does not follow redirects and enforces an input-size limit to reduce server-side request forgery and oversized-download risks.
+
+Set both gateway variables `RIKSDO_VIDEO_WORKER_URL` and `RIKSDO_IMAGE_VIDEO_WORKER_URL` to the same worker base URL. Set `RIKSDO_VIDEO_WORKER_URL_TOKEN` and `RIKSDO_IMAGE_VIDEO_WORKER_URL_TOKEN` to the same value as `RIKSDO_VIDEO_WORKER_TOKEN` on the worker.
 
 Supported options:
 
