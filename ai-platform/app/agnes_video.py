@@ -4,6 +4,7 @@ The provider API key is read only from AGNES_API_KEY and is never returned to cl
 """
 from __future__ import annotations
 
+import logging
 import os
 from urllib.parse import urlparse
 
@@ -11,6 +12,8 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://apihub.agnes-ai.com"
 ALLOWED_MODELS = {"agnes-video-2.5-flash", "agnes-video-2.5"}
@@ -94,14 +97,22 @@ async def submit_video(body: CloudVideoRequest) -> dict:
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="Cloud video provider submission timed out") from exc
     except httpx.HTTPStatusError as exc:
-        detail = "Cloud video provider rejected the request"
-        if exc.response.status_code in (401, 403):
-            detail = "Cloud video provider authentication failed; check AGNES_API_KEY"
-        elif exc.response.status_code == 429:
-            detail = "Cloud video provider rate limit or free quota reached"
-        elif exc.response.status_code == 503:
-            detail = "Cloud video provider queue is unavailable; retry later"
-        raise HTTPException(status_code=502, detail=detail) from exc
+        status = exc.response.status_code
+        # Provider error bodies are useful for diagnosing quota/account/queue failures.
+        # Keep them short and never log request headers or credentials.
+        provider_body = (exc.response.text or "").strip().replace("\\n", " ")[:600]
+        logger.warning("Agnes video submission failed: upstream_status=%s body=%s", status, provider_body or "<empty>")
+        detail = f"Agnes video provider returned HTTP {status}"
+        if status in (401, 403):
+            detail += "; verify the provider API key and account permissions"
+        elif status == 429:
+            detail += "; provider rate limit or quota may have been reached"
+        elif status == 503:
+            detail += "; provider service or generation queue is unavailable"
+        if provider_body:
+            detail += f"; provider_detail: {provider_body}"
+        mapped_status = 503 if status == 503 else (429 if status == 429 else 502)
+        raise HTTPException(status_code=mapped_status, detail=detail) from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=502, detail="Cloud video provider is unreachable or returned invalid JSON") from exc
 
