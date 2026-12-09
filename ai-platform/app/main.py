@@ -61,7 +61,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
     @app.get("/v1/models")
     async def models(request: Request):
         active = request.app.state.engine
-        return {"object": "list", "data": [{"id": active.model_id, "object": "model", "owned_by": "riksdo", "permission": []}]}
+        return {"object": "list", "data": [{"id": active.model_id, "object": "model", "owned_by": "open-weight", "permission": []}]}
 
     @app.get("/capabilities")
     async def capabilities(request: Request):
