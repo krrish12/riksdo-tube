@@ -47,6 +47,8 @@ def test_streaming_is_explicitly_rejected():
 def test_capabilities_are_truthful_and_worker_driven(monkeypatch):
     class HealthyResponse:
         is_success = True
+        def json(self):
+            return {"status": "ready"}
 
     class FakeAsyncClient:
         def __init__(self, *args, **kwargs):
@@ -232,3 +234,25 @@ def test_lightweight_gateway_disables_local_chat(monkeypatch):
         json={"messages": [{"role": "user", "content": "hello"}]},
     )
     assert response.status_code == 503
+
+
+def test_capability_probe_reports_gpu_worker_not_ready(monkeypatch):
+    class NotReadyResponse:
+        is_success = True
+        def json(self):
+            return {"status": "not_ready", "gpu": {"available": False}}
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def get(self, *args, **kwargs):
+            return NotReadyResponse()
+
+    monkeypatch.setenv("RIKSDO_VIDEO_WORKER_URL", "http://video-worker:8080")
+    monkeypatch.setattr("app.main.httpx.AsyncClient", FakeAsyncClient)
+    payload = client.get("/capabilities").json()
+    assert payload["text_to_video"]["health"] == "not_ready"
