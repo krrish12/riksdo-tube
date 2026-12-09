@@ -437,8 +437,7 @@ private fun HomeScreen(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("One AI platform.
-Many possibilities.", color = Color.White, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
+            Text("One AI platform.\nMany possibilities.", color = Color.White, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
             Text("Chat is the current AI foundation. Vision, natural voice and generative video connect through dedicated model workers.", color = Muted, fontSize = 14.sp)
         }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF131827)), shape = RoundedCornerShape(16.dp)) {
