@@ -348,3 +348,36 @@ def test_cloud_gpu_video_status_normalizes_completed_url(monkeypatch):
 def test_cloud_gpu_video_rejects_invalid_job_id():
     response = client.get("/v1/gpu/video/jobs/bad.id", headers=AUTH)
     assert response.status_code == 400
+
+
+def test_agnes_provider_503_preserves_safe_diagnostic_detail(monkeypatch):
+    import asyncio
+    import httpx
+    from fastapi import HTTPException
+    from app.agnes_video import CloudVideoRequest, submit_video
+
+    monkeypatch.setenv("AGNES_API_KEY", "provider-secret")
+
+    class FakeResponse:
+        status_code = 503
+        text = '{"error":"generation queue temporarily unavailable"}'
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def post(self, *args, **kwargs):
+            request = httpx.Request("POST", "https://apihub.agnes-ai.com/v1/videos")
+            response = httpx.Response(503, request=request, text=FakeResponse.text)
+            raise httpx.HTTPStatusError("provider unavailable", request=request, response=response)
+
+    monkeypatch.setattr("app.agnes_video.httpx.AsyncClient", FakeAsyncClient)
+    try:
+        asyncio.run(submit_video(CloudVideoRequest(prompt="A cinematic ocean sunrise")))
+        assert False, "Expected provider failure"
+    except HTTPException as exc:
+        assert exc.status_code == 503
+        assert "generation queue temporarily unavailable" in exc.detail
