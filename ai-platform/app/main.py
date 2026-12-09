@@ -14,7 +14,6 @@ from fastapi.responses import JSONResponse
 from .capabilities import WORKERS, all_capabilities, worker_url
 from .engine import QwenChatEngine
 from .schemas import ChatCompletionRequest, MediaTaskRequest
-from .fal_video import FalVideoRequest, get_video_job, provider_status, submit_video
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("riksdo.ai")
@@ -161,17 +160,30 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
     @app.get("/v1/gpu/video/provider-status")
     async def cloud_gpu_video_provider_status(request: Request):
         authorize(request)
-        return await provider_status()
+        return {
+            "provider": None,
+            "configured": False,
+            "ready": False,
+            "generation_enabled": False,
+            "policy": "zero_cost_only",
+            "message": "Cloud video providers that may charge money are disabled. RIKSDO will not submit paid generation jobs.",
+        }
 
-    @app.post("/v1/gpu/video/generate", status_code=202)
-    async def cloud_gpu_video_generate(body: FalVideoRequest, request: Request):
+    @app.post("/v1/gpu/video/generate")
+    async def cloud_gpu_video_generate(request: Request):
         authorize(request)
-        return await submit_video(body)
+        raise HTTPException(
+            status_code=503,
+            detail="Paid cloud video generation is disabled by RIKSDO's zero-cost policy. No provider request was sent. A connected free GPU worker is required.",
+        )
 
     @app.get("/v1/gpu/video/jobs/{video_id}")
     async def cloud_gpu_video_status(video_id: str, request: Request):
         authorize(request)
-        return await get_video_job(video_id)
+        raise HTTPException(
+            status_code=410,
+            detail="Cloud-provider video jobs are disabled under the zero-cost policy.",
+        )
 
     @app.exception_handler(Exception)
     async def unexpected_error(_request: Request, exc: Exception):
