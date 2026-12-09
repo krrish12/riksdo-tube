@@ -1,0 +1,227 @@
+"""RIKSDO adapter for the official Wan2.2 TI2V-5B pretrained model.
+
+This is local self-hosted inference: no hosted generation API is called.
+The upstream Wan2.2 source and model weights must be mounted on a CUDA host.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import threading
+import uuid
+from pathlib import Path
+from typing import Any
+
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+app = FastAPI(title="RIKSDO Wan2.2 Video Worker", version="1.0.0")
+
+WAN22_REPO_DIR = Path(os.getenv("WAN22_REPO_DIR", "/opt/Wan2.2"))
+WAN22_CHECKPOINT_DIR = Path(os.getenv("WAN22_CHECKPOINT_DIR", "/models/Wan2.2-TI2V-5B"))
+OUTPUT_DIR = Path(os.getenv("RIKSDO_VIDEO_OUTPUT_DIR", "/data/riksdo-video"))
+API_KEY = os.getenv("RIKSDO_VIDEO_WORKER_TOKEN", "")
+GENERATION_TIMEOUT_SECONDS = int(os.getenv("WAN22_GENERATION_TIMEOUT_SECONDS", "2700"))
+
+jobs: dict[str, dict[str, Any]] = {}
+jobs_lock = threading.Lock()
+generation_lock = threading.Lock()
+
+
+class GenerateRequest(BaseModel):
+    modality: str = "text_to_video"
+    prompt: str = Field(min_length=3, max_length=2000)
+    language: str = "en"
+    input_url: str | None = None
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
+def authorize(authorization: str | None) -> None:
+    if API_KEY and authorization != f"Bearer {API_KEY}":
+        raise HTTPException(status_code=401, detail="Invalid worker token")
+
+
+def wan22_paths_ready() -> bool:
+    return (WAN22_REPO_DIR / "generate.py").is_file() and WAN22_CHECKPOINT_DIR.is_dir() and any(
+        item.is_file() for item in WAN22_CHECKPOINT_DIR.rglob("*")
+    )
+
+
+def gpu_status() -> dict[str, Any]:
+    try:
+        import torch
+        if not torch.cuda.is_available():
+            return {"available": False, "name": None, "vram_gb": 0.0}
+        props = torch.cuda.get_device_properties(0)
+        return {
+            "available": True,
+            "name": props.name,
+            "vram_gb": round(props.total_memory / (1024 ** 3), 2),
+        }
+    except Exception as exc:
+        return {"available": False, "name": None, "vram_gb": 0.0, "error": str(exc)[:160]}
+
+
+def build_generation_command(
+    prompt: str,
+    output_file: Path,
+    size: str = "1280*704",
+    seed: int = -1,
+    sample_steps: int | None = None,
+) -> list[str]:
+    if size not in {"1280*704", "704*1280"}:
+        raise ValueError("size must be 1280*704 or 704*1280")
+    if seed < -1 or seed > 2_147_483_647:
+        raise ValueError("seed must be -1 or a non-negative 32-bit integer")
+    command = [
+        os.getenv("PYTHON", "python"),
+        str(WAN22_REPO_DIR / "generate.py"),
+        "--task", "ti2v-5B",
+        "--size", size,
+        "--ckpt_dir", str(WAN22_CHECKPOINT_DIR),
+        "--offload_model", "True",
+        "--convert_model_dtype",
+        "--t5_cpu",
+        "--prompt", prompt,
+        "--save_file", str(output_file),
+        "--base_seed", str(seed),
+    ]
+    if sample_steps is not None:
+        if not 1 <= sample_steps <= 100:
+            raise ValueError("sample_steps must be between 1 and 100")
+        command.extend(["--sample_steps", str(sample_steps)])
+    return command
+
+
+def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
+    output_file = OUTPUT_DIR / f"{job_id}.mp4"
+    try:
+        with generation_lock:
+            with jobs_lock:
+                jobs[job_id]["status"] = "processing"
+
+            if not wan22_paths_ready():
+                raise RuntimeError("Wan2.2 source or pretrained checkpoint directory is missing")
+            gpu = gpu_status()
+            if not gpu["available"]:
+                raise RuntimeError("CUDA GPU is unavailable. Wan2.2 TI2V-5B requires a supported NVIDIA CUDA GPU.")
+            if gpu["vram_gb"] < 24:
+                raise RuntimeError(
+                    f"Insufficient GPU memory: {gpu['vram_gb']} GiB detected; official 720p guidance requires at least 24 GiB."
+                )
+
+            OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+            size = options.get("size", "1280*704")
+            seed = int(options.get("seed", -1))
+            sample_steps = options.get("sample_steps")
+            if sample_steps is not None:
+                sample_steps = int(sample_steps)
+            command = build_generation_command(prompt, output_file, size, seed, sample_steps)
+            completed = subprocess.run(
+                command,
+                cwd=str(WAN22_REPO_DIR),
+                capture_output=True,
+                text=True,
+                timeout=GENERATION_TIMEOUT_SECONDS,
+                check=False,
+            )
+            if completed.returncode != 0:
+                diagnostic = (completed.stderr or completed.stdout or "Wan2.2 process failed")[-1200:]
+                raise RuntimeError(diagnostic)
+            if not output_file.is_file() or output_file.stat().st_size == 0:
+                raise RuntimeError("Wan2.2 completed without producing the requested MP4 file")
+
+        with jobs_lock:
+            jobs[job_id].update({
+                "status": "completed",
+                "video_url": f"/outputs/{job_id}.mp4",
+                "model": "Wan2.2-TI2V-5B",
+                "resolution": size,
+            })
+    except subprocess.TimeoutExpired:
+        with jobs_lock:
+            jobs[job_id].update({"status": "failed", "error": "Generation exceeded the configured timeout"})
+    except Exception as exc:
+        with jobs_lock:
+            jobs[job_id].update({"status": "failed", "error": str(exc)[:1200]})
+
+
+@app.get("/health")
+def health():
+    gpu = gpu_status()
+    ready = wan22_paths_ready()
+    return {
+        "status": "ready" if ready and gpu["available"] and gpu["vram_gb"] >= 24 else "not_ready",
+        "model": "Wan2.2-TI2V-5B",
+        "source_ready": (WAN22_REPO_DIR / "generate.py").is_file(),
+        "checkpoint_ready": WAN22_CHECKPOINT_DIR.is_dir() and any(
+            item.is_file() for item in WAN22_CHECKPOINT_DIR.rglob("*")
+        ) if WAN22_CHECKPOINT_DIR.is_dir() else False,
+        "gpu": gpu,
+        "minimum_vram_gb": 24,
+        "local_inference_only": True,
+    }
+
+
+@app.post("/v1/generate", status_code=202)
+def generate(
+    body: GenerateRequest,
+    background_tasks: BackgroundTasks,
+    authorization: str | None = Header(default=None),
+):
+    authorize(authorization)
+    if body.modality != "text_to_video":
+        raise HTTPException(status_code=400, detail="Wan2.2 adapter currently accepts text_to_video only")
+    if not wan22_paths_ready():
+        raise HTTPException(
+            status_code=503,
+            detail="Wan2.2 source and pretrained weights are not installed on this worker.",
+        )
+    gpu = gpu_status()
+    if not gpu["available"] or gpu["vram_gb"] < 24:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Wan2.2 TI2V-5B needs a CUDA GPU with at least 24 GiB VRAM; detected {gpu['vram_gb']} GiB.",
+        )
+
+    options = dict(body.options)
+    try:
+        size = options.get("size", "1280*704")
+        seed = int(options.get("seed", -1))
+        steps = options.get("sample_steps")
+        if steps is not None:
+            steps = int(steps)
+        build_generation_command(body.prompt, OUTPUT_DIR / "validation.mp4", size, seed, steps)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    job_id = uuid.uuid4().hex
+    with jobs_lock:
+        jobs[job_id] = {
+            "job_id": job_id,
+            "status": "queued",
+            "model": "Wan2.2-TI2V-5B",
+        }
+    background_tasks.add_task(_run_job, job_id, body.prompt, options)
+    return dict(jobs[job_id])
+
+
+@app.get("/v1/jobs/{job_id}")
+def job_status(job_id: str, authorization: str | None = Header(default=None)):
+    authorize(authorization)
+    with jobs_lock:
+        result = jobs.get(job_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return dict(result)
+
+
+@app.get("/outputs/{filename}")
+def output_file(filename: str):
+    if not filename.endswith(".mp4") or Path(filename).name != filename:
+        raise HTTPException(status_code=400, detail="Invalid output name")
+    path = OUTPUT_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Video not found")
+    return FileResponse(path, media_type="video/mp4", filename=filename)
