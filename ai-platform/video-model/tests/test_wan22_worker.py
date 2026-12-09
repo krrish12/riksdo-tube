@@ -119,3 +119,18 @@ def test_worker_image_to_video_requires_input_url(monkeypatch):
         assert "input_url" in exc.detail
     else:
         raise AssertionError("image-to-video without an image URL must be rejected")
+
+
+
+def test_duration_validation_accepts_supported_lengths():
+    assert [wan22.validate_duration_seconds(value) for value in (5, 10, 15, 30, 60)] == [5, 10, 15, 30, 60]
+
+
+def test_duration_validation_rejects_out_of_range_and_non_five_second_lengths():
+    for value in (0, 4, 7, 65, 120):
+        try:
+            wan22.validate_duration_seconds(value)
+        except ValueError as exc:
+            assert "duration_seconds" in str(exc)
+        else:
+            raise AssertionError(f"invalid duration {value} must be rejected")
