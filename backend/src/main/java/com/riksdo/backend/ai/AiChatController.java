@@ -72,4 +72,21 @@ public class AiChatController {
         }
         return aiPlatform.generateMedia(modality, request);
     }
+    @PostMapping("/gpu/video/generate")
+    public Map<String, Object> generateCloudVideo(
+            @Valid @RequestBody CloudVideoRequest request,
+            HttpServletRequest http) {
+        AuthenticatedUser.require(http);
+        return aiPlatform.generateCloudVideo(request);
+    }
+
+    @GetMapping("/gpu/video/jobs/{videoId}")
+    public Map<String, Object> cloudVideoJobStatus(
+            @PathVariable String videoId,
+            @RequestParam(defaultValue = "agnes-video-2.5-flash") String model,
+            HttpServletRequest http) {
+        AuthenticatedUser.require(http);
+        return aiPlatform.cloudVideoJobStatus(videoId, model);
+    }
+
 }
