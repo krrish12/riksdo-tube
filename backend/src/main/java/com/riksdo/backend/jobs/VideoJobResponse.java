@@ -5,7 +5,7 @@ import java.util.UUID;
 
 public record VideoJobResponse(
     UUID jobId, String status, String prompt, String language, String sourceType,
-    Instant createdAt, String videoUrl, String errorMessage
+    Instant createdAt, int durationSeconds, String videoUrl, String errorMessage
 ) {
     public static VideoJobResponse from(VideoJob job) {
         return new VideoJobResponse(job.getId(), job.getStatus().name(), job.getPrompt(),
