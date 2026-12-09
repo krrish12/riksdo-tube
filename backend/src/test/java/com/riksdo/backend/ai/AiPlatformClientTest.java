@@ -100,4 +100,49 @@ class AiPlatformClientTest {
         assertThrows(ResponseStatusException.class,
             () -> client.chat(List.of(new AiMessage("user", "Hi"))));
     }
+    @Test
+    void submitsCloudVideoGenerationThroughPrivateGatewayKey() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        AiPlatformClient client = new AiPlatformClient(
+            builder, "http://localhost:8090", "Qwen/Qwen3-0.6B", "test-secret");
+
+        server.expect(requestTo("http://localhost:8090/v1/gpu/video/generate"))
+            .andExpect(method(POST))
+            .andExpect(header("Authorization", "Bearer test-secret"))
+            .andExpect(content().json("""
+                {"prompt":"Cinematic ocean sunrise","model":"agnes-video-2.5-flash","seconds":5,"aspect_ratio":"16:9"}
+                """))
+            .andRespond(withSuccess("""
+                {"job_id":"agnes-job-1","status":"queued","provider":"agnes"}
+                """, MediaType.APPLICATION_JSON));
+
+        var result = client.generateCloudVideo(new CloudVideoRequest(
+            "Cinematic ocean sunrise", "agnes-video-2.5-flash", 5, "16:9", null));
+
+        assertEquals("agnes-job-1", result.get("job_id"));
+        server.verify();
+    }
+
+    @Test
+    void pollsCloudVideoJobThroughPrivateGatewayKey() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        AiPlatformClient client = new AiPlatformClient(
+            builder, "http://localhost:8090", "Qwen/Qwen3-0.6B", "test-secret");
+
+        server.expect(requestTo("http://localhost:8090/v1/gpu/video/jobs/agnes-job-1?model=agnes-video-2.5-flash"))
+            .andExpect(method(GET))
+            .andExpect(header("Authorization", "Bearer test-secret"))
+            .andRespond(withSuccess("""
+                {"job_id":"agnes-job-1","status":"completed","video_url":"https://cdn.example/video.mp4"}
+                """, MediaType.APPLICATION_JSON));
+
+        var result = client.cloudVideoJobStatus("agnes-job-1", "agnes-video-2.5-flash");
+
+        assertEquals("completed", result.get("status"));
+        server.verify();
+    }
+
+
 }
