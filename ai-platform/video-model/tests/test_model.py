@@ -1,4 +1,5 @@
 import sys
+import subprocess
 from pathlib import Path
 
 import torch
@@ -47,3 +48,23 @@ def test_diffusion_loss_is_reproducible_with_seeded_generator():
                             alpha_bar, 8, torch.device("cpu"),
                             torch.Generator().manual_seed(1234))
     assert torch.allclose(first, second)
+
+
+def test_training_cli_creates_loadable_checkpoint(tmp_path):
+    data = tmp_path / "train"
+    data.mkdir()
+    torch.save(torch.rand(3, 2, 16, 16) * 2 - 1, data / "sample.pt")
+    (data / "sample.txt").write_text("a test clip", encoding="utf-8")
+    checkpoint = tmp_path / "checkpoint.pt"
+    script = Path(__file__).resolve().parents[1] / "train.py"
+    subprocess.run([
+        sys.executable, str(script), "--data", str(data), "--no-validation",
+        "--output", str(checkpoint), "--epochs", "1", "--batch-size", "1",
+        "--steps", "2", "--width", "8", "--cond-dim", "16"
+    ], check=True, capture_output=True, text=True, timeout=180)
+    payload = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    assert payload["format"] == "riksdo-video-v0"
+    assert payload["epoch"] == 1
+    assert payload["model_config"] == {"width": 8, "cond_dim": 16}
+    restored = RiksdoVideoDiffusion(**payload["model_config"])
+    restored.load_state_dict(payload["model"])
