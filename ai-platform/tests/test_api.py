@@ -264,31 +264,34 @@ def test_cloud_gpu_video_requires_riksdo_authentication():
     assert client.post("/v1/gpu/video/generate", json={"prompt": "A cinematic ocean sunrise", "cost_acknowledged": True}).status_code == 401
 
 
-def test_fal_provider_status_reports_missing_key(monkeypatch):
-    monkeypatch.delenv("FAL_KEY", raising=False)
+def test_paid_cloud_video_provider_is_disabled_by_zero_cost_policy(monkeypatch):
+    monkeypatch.setenv("FAL_KEY", "must-not-be-used")
     response = client.get("/v1/gpu/video/provider-status", headers=AUTH)
     assert response.status_code == 200
-    assert response.json()["configured"] is False
+    payload = response.json()
+    assert payload["ready"] is False
+    assert payload["generation_enabled"] is False
+    assert payload["policy"] == "zero_cost_only"
 
 
-def test_fal_generation_requires_key(monkeypatch):
-    monkeypatch.delenv("FAL_KEY", raising=False)
-    response = client.post("/v1/gpu/video/generate", headers=AUTH,
-                           json={"prompt": "A cinematic ocean sunrise", "cost_acknowledged": True})
+def test_paid_cloud_video_generation_is_blocked_without_provider_call(monkeypatch):
+    import httpx
+
+    def forbidden_client(*args, **kwargs):
+        raise AssertionError("Paid provider must never be contacted")
+
+    monkeypatch.setenv("FAL_KEY", "must-not-be-used")
+    monkeypatch.setattr(httpx, "AsyncClient", forbidden_client)
+    response = client.post(
+        "/v1/gpu/video/generate",
+        headers=AUTH,
+        json={"prompt": "A cinematic ocean sunrise", "cost_acknowledged": True},
+    )
     assert response.status_code == 503
-    assert "FAL_KEY" in response.json()["detail"]
+    assert "zero-cost policy" in response.json()["detail"]
+    assert "No provider request was sent" in response.json()["detail"]
 
 
-def test_fal_generation_requires_explicit_cost_acknowledgement(monkeypatch):
-    monkeypatch.setenv("FAL_KEY", "test-fal-key")
-    response = client.post("/v1/gpu/video/generate", headers=AUTH,
-                           json={"prompt": "A cinematic ocean sunrise"})
-    assert response.status_code == 400
-    assert "cost acknowledgement" in response.json()["detail"]
-
-
-def test_fal_video_request_validates_model_options():
-    from app.fal_video import FalVideoRequest
-    import pytest
-    with pytest.raises(ValueError):
-        FalVideoRequest(prompt="A cinematic ocean sunrise", resolution="4k")
+def test_paid_cloud_video_job_polling_is_disabled():
+    response = client.get("/v1/gpu/video/jobs/old_job_123", headers=AUTH)
+    assert response.status_code == 410
