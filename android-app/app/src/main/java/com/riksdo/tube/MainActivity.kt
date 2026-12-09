@@ -195,16 +195,16 @@ private fun RiksdoApp() {
             aiVideoGenerating = true
             scope.launch {
                 try {
-                    val result = RiksdoApiClient.service.getAiMediaJobStatus("text_to_video", jobId)
+                    val result = RiksdoApiClient.service.getCloudVideoJobStatus(jobId)
                     val status = result["status"]?.toString()?.lowercase() ?: "processing"
-                    val output = result["output_url"]?.toString() ?: result["video_url"]?.toString()
+                    val output = result["video_url"]?.toString() ?: result["output_url"]?.toString()
                     val progress = result["progress"]?.toString()
                     if (!output.isNullOrBlank()) {
                         aiVideoOutputUrl = if (output.startsWith("https://") || output.startsWith("http://")) output
                             else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + output
-                        aiVideoMessage = "Worker returned a video result."
+                        aiVideoMessage = "Cloud video provider returned a generated video."
                     } else if (status in listOf("failed", "error", "cancelled")) {
-                        aiVideoMessage = "Worker reported $status: ${result["error"] ?: result["error_message"] ?: "No details supplied"}"
+                        aiVideoMessage = "Cloud video provider reported $status: ${result["error"] ?: result["error_message"] ?: "No details supplied"}"
                     } else {
                         aiVideoMessage = "Generation status: $status" + (progress?.let { " • $it" } ?: "") + " • Job $jobId"
                     }
@@ -341,13 +341,14 @@ private fun RiksdoApp() {
                                 aiVideoGenerating = true
                                 scope.launch {
                                 aiVideoOutputUrl = null
-                                aiVideoMessage = "Submitting to the configured text-to-video worker…"
+                                aiVideoMessage = "Submitting to Agnes AI cloud video generation…"
                                 try {
-                                    var result = RiksdoApiClient.service.generateAiMedia(
-                                        "text_to_video",
-                                        com.riksdo.tube.data.AiMediaTaskRequest(
+                                    var result = RiksdoApiClient.service.generateCloudVideo(
+                                        com.riksdo.tube.data.CloudVideoRequest(
                                             prompt = aiVideoPrompt.trim(),
-                                            language = selectedLanguage
+                                            model = "agnes-video-2.5-flash",
+                                            seconds = 5,
+                                            aspect_ratio = "16:9"
                                         )
                                     )
                                     val jobId = result["job_id"]?.toString()
@@ -375,7 +376,7 @@ private fun RiksdoApp() {
                                         aiVideoMessage += " • Still processing or no output URL returned."
                                     }
                                 } catch (error: Exception) {
-                                    aiVideoMessage = "AI video worker unavailable or request failed. Check the connected worker configuration. Details: ${error.message ?: "request error"}"
+                                    aiVideoMessage = "Cloud video generation unavailable or request failed. Check server-side Agnes configuration and quota. Details: ${error.message ?: "request error"}"
                                 } finally {
                                     aiVideoGenerating = false
                                 }
@@ -713,7 +714,7 @@ private fun AiVideoScreen(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = onBack) { Text("← Back to home", color = Violet) }
         Text("AI video generation", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Text("Sends a real request to the configured text-to-video worker. It will report unavailable if no worker is connected; no storyboard fallback is presented as AI footage.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+        Text("Sends a real text-to-video request to the Agnes cloud GPU API through the RIKSDO backend. No storyboard fallback is presented as AI footage.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
         OutlinedTextField(
             value = prompt,
             onValueChange = onPromptChange,
@@ -723,10 +724,10 @@ private fun AiVideoScreen(
             shape = RoundedCornerShape(16.dp)
         )
         Button(onClick = onGenerate, enabled = prompt.isNotBlank() && !isGenerating, modifier = Modifier.fillMaxWidth()) {
-            Text(if (isGenerating) "Generating… please wait" else "Submit to AI video worker")
+            Text(if (isGenerating) "Generating… please wait" else "Generate with cloud AI")
         }
         if (isGenerating) {
-            Text("This request is active. Keep the app open while it checks the worker for a result.", color = Muted, fontSize = 11.sp)
+            Text("This request is active. Keep the app open while RIKSDO checks the provider job.", color = Muted, fontSize = 11.sp)
         }
         if (jobId != null && outputUrl == null) {
             OutlinedButton(onClick = onCheckStatus, enabled = !isGenerating, modifier = Modifier.fillMaxWidth()) {
