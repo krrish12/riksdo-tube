@@ -8,9 +8,9 @@ class VideoJobStateTest {
 
     @Test
     void textJobMovesFromQueuedThroughProcessingToCompleted() {
-        VideoJob job = new VideoJob("A test story", "English", "TEXT", null);
+        VideoJob job = new VideoJob("A test story", "English", "TEXT", null, 15);
 
-        assertEquals(VideoJobStatus.QUEUED, job.getStatus());
+        assertEquals(VideoJobStatus.QUEUED, job.getStatus());\n        assertEquals(15, job.getDurationSeconds());
         job.markProcessing();
         assertEquals(VideoJobStatus.PROCESSING, job.getStatus());
 
@@ -23,7 +23,7 @@ class VideoJobStateTest {
 
     @Test
     void unsupportedImageJobCanBeMarkedFailedWhileQueued() {
-        VideoJob job = new VideoJob("Animate this image", "English", "IMAGE", "https://example.com/image.png");
+        VideoJob job = new VideoJob("Animate this image", "English", "IMAGE", "https://example.com/image.png", 15);
 
         job.markFailed("Secure image upload is not configured");
 
