@@ -3,8 +3,7 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    RIKSDO_CHAT_ENABLED=false \
-    RIKSDO_HF_VIDEO_ENABLED=true
+    RIKSDO_CHAT_ENABLED=false
 
 WORKDIR /app
 COPY ai-platform/requirements-proxy.txt ./requirements.txt
