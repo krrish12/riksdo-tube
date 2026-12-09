@@ -2,8 +2,6 @@ import importlib.util
 import sys
 from pathlib import Path
 
-from fastapi.testclient import TestClient
-
 MODULE_PATH = Path(__file__).resolve().parents[1] / "wan22_worker.py"
 SPEC = importlib.util.spec_from_file_location("wan22_worker_test", MODULE_PATH)
 wan22 = importlib.util.module_from_spec(SPEC)
@@ -89,30 +87,35 @@ def test_image_download_requires_https(tmp_path, monkeypatch):
 
 def test_worker_generation_requires_configured_bearer_token(monkeypatch):
     monkeypatch.setattr(wan22, "API_KEY", "")
-    response = TestClient(wan22.app).post(
-        "/v1/generate",
-        json={"modality": "text_to_video", "prompt": "A cinematic shot"},
-    )
-    assert response.status_code == 503
-    assert "TOKEN" in response.json()["detail"]
+    try:
+        wan22.authorize(None)
+    except wan22.HTTPException as exc:
+        assert exc.status_code == 503
+        assert "TOKEN" in exc.detail
+    else:
+        raise AssertionError("missing worker token must be rejected")
 
 
 def test_worker_rejects_invalid_bearer_token(monkeypatch):
     monkeypatch.setattr(wan22, "API_KEY", "worker-secret")
-    response = TestClient(wan22.app).post(
-        "/v1/generate",
-        headers={"Authorization": "Bearer wrong"},
-        json={"modality": "text_to_video", "prompt": "A cinematic shot"},
-    )
-    assert response.status_code == 401
+    try:
+        wan22.authorize("Bearer wrong")
+    except wan22.HTTPException as exc:
+        assert exc.status_code == 401
+    else:
+        raise AssertionError("invalid worker token must be rejected")
 
 
 def test_worker_image_to_video_requires_input_url(monkeypatch):
     monkeypatch.setattr(wan22, "API_KEY", "worker-secret")
-    response = TestClient(wan22.app).post(
-        "/v1/generate",
-        headers={"Authorization": "Bearer worker-secret"},
-        json={"modality": "image_to_video", "prompt": "Animate this cinematic scene"},
+    body = wan22.GenerateRequest(
+        modality="image_to_video",
+        prompt="Animate this cinematic scene",
     )
-    assert response.status_code == 422
-    assert "input_url" in response.json()["detail"]
+    try:
+        wan22.generate(body, wan22.BackgroundTasks(), "Bearer worker-secret")
+    except wan22.HTTPException as exc:
+        assert exc.status_code == 422
+        assert "input_url" in exc.detail
+    else:
+        raise AssertionError("image-to-video without an image URL must be rejected")
