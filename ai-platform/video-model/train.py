@@ -50,6 +50,9 @@ def diffusion_loss(model, clean, prompts, alpha_bar, steps, device, generator=No
     a_bar = alpha_bar[t].view(batch, 1, 1, 1, 1)
     noisy = torch.sqrt(a_bar) * clean + torch.sqrt(1 - a_bar) * noise
     tokens = torch.cat([tokenize(prompt, device) for prompt in prompts], dim=0)
+    # Train an unconditional path so inference can use classifier-free guidance.
+    drop_text = torch.rand((batch, 1), device=device) < 0.1
+    tokens = tokens.masked_fill(drop_text, 0)
     prediction = model(noisy, t, tokens)
     return F.mse_loss(prediction.float(), noise.float())
 
