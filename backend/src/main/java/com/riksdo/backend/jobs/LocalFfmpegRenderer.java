@@ -97,7 +97,7 @@ public class LocalFfmpegRenderer {
             run(List.of(ffmpegPath, "-y", "-threads", "1", "-i", silentVideo.toString(),
                     "-i", narration.toString(), "-map", "0:v:0", "-map", "1:a:0",
                     "-c:v", "copy", "-c:a", "aac", "-b:a", "96k", "-af", "apad",
-                    "-t", "15", "-movflags", "+faststart", result.toString()),
+                    "-t", Integer.toString(durationSeconds), "-movflags", "+faststart", result.toString()),
                     work, jobId, "narration mux");
             log.info("Final narrated MP4 created; jobId={}, path={}, sizeBytes={}", jobId, result, Files.size(result));
             return result;
