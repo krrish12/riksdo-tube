@@ -634,6 +634,7 @@ private fun HistoryScreen(
     onRefresh: () -> Unit,
     onCreate: () -> Unit
 ) {
+    val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Your projects", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Requests submitted during this app session. Refresh to check their latest server status.", color = Muted, fontSize = 13.sp)
@@ -658,7 +659,7 @@ private fun HistoryScreen(
                             TextButton(onClick = {
                                 val videoUri = if (videoPath.startsWith("http")) videoPath
                                     else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + videoPath
-                                uriHandler.openUri(videoUri)
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(videoUri)))
                             }) { Text("Open storyboard MP4") }
                         }
                         item.errorMessage?.let { Text(it, color = Color(0xFFFFA6A6), fontSize = 11.sp) }
