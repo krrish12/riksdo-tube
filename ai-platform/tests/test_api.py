@@ -125,3 +125,64 @@ def test_worker_timeout_can_be_overridden_per_modality(monkeypatch):
     assert worker_timeout_seconds("text_to_video") == 1200
     monkeypatch.setenv("RIKSDO_TEXT_TO_VIDEO_WORKER_TIMEOUT_SECONDS", "0")
     assert worker_timeout_seconds("text_to_video") == 1
+
+
+def test_media_job_status_forwards_to_worker(monkeypatch):
+    class WorkerResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return {"job_id": "job_123", "status": "processing", "progress": 42}
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def get(self, url, **kwargs):
+            assert url == "http://video-worker:8080/v1/jobs/job_123"
+            assert kwargs["headers"]["Authorization"] == "Bearer worker-secret"
+            return WorkerResponse()
+
+    monkeypatch.setenv("RIKSDO_VIDEO_WORKER_URL", "http://video-worker:8080")
+    monkeypatch.setenv("RIKSDO_VIDEO_WORKER_URL_TOKEN", "worker-secret")
+    monkeypatch.setattr("app.main.httpx.AsyncClient", FakeAsyncClient)
+    response = client.get("/v1/media/text_to_video/jobs/job_123", headers=AUTH)
+    assert response.status_code == 200
+    assert response.json()["status"] == "processing"
+
+
+def test_media_job_status_requires_authentication():
+    assert client.get("/v1/media/text_to_video/jobs/job_123").status_code == 401
+
+
+def test_media_job_status_rejects_invalid_job_id():
+    response = client.get("/v1/media/text_to_video/jobs/bad%2Fjob", headers=AUTH)
+    assert response.status_code == 400
+
+
+def test_media_job_status_returns_404_for_unknown_worker_job(monkeypatch):
+    import httpx
+
+    class MissingResponse:
+        def raise_for_status(self):
+            request = httpx.Request("GET", "http://worker/v1/jobs/missing")
+            response = httpx.Response(404, request=request)
+            raise httpx.HTTPStatusError("missing", request=request, response=response)
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def get(self, *args, **kwargs):
+            return MissingResponse()
+
+    monkeypatch.setenv("RIKSDO_VIDEO_WORKER_URL", "http://video-worker:8080")
+    monkeypatch.setattr("app.main.httpx.AsyncClient", FakeAsyncClient)
+    response = client.get("/v1/media/text_to_video/jobs/missing", headers=AUTH)
+    assert response.status_code == 404
