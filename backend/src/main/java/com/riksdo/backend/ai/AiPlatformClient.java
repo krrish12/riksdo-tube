@@ -11,6 +11,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
+import java.io.IOException;
+import java.io.OutputStream;
 
 @Component
 @ConditionalOnProperty(prefix = "riksdo.ai", name = "enabled", havingValue = "true")
@@ -74,7 +76,9 @@ public class AiPlatformClient {
             "input_url", request.input_url() == null ? "" : request.input_url(),
             "options", request.options() == null ? Map.of() : request.options()
         );
-        return post("/v1/media/" + modality, payload, modality + " worker");
+        Map<String, Object> result = new java.util.LinkedHashMap<>(post("/v1/media/" + modality, payload, modality + " worker"));
+        rewriteMediaOutputUrl(modality, result);
+        return result;
     }
 
     @SuppressWarnings("unchecked")
@@ -95,10 +99,39 @@ public class AiPlatformClient {
             if (result == null) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned no job status");
             }
-            return result;
+            Map<String, Object> adjusted = new java.util.LinkedHashMap<>(result);
+            rewriteMediaOutputUrl(modality, adjusted);
+            return adjusted;
         } catch (RestClientException exception) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI job status is unavailable", exception);
         }
+    }
+
+    private void rewriteMediaOutputUrl(String modality, Map<String, Object> result) {
+        Object value = result.get("video_url");
+        if (value instanceof String url && url.startsWith("/v1/media/" + modality + "/outputs/")) {
+            result.put("video_url", "/api/v1/ai" + url);
+        }
+    }
+
+    public void streamMediaOutput(String modality, String filename, OutputStream outputStream) throws IOException {
+        if (!List.of("text_to_video", "image_to_video").contains(modality)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown video modality");
+        }
+        if (filename == null || !filename.matches("[A-Za-z0-9_-]{1,128}\\.mp4")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid video filename");
+        }
+        ensureConfigured();
+        client.get()
+            .uri("/v1/media/{modality}/outputs/{filename}", modality, filename)
+            .headers(headers -> headers.setBearerAuth(apiKey))
+            .exchange((request, response) -> {
+                if (!response.getStatusCode().is2xxSuccessful()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "RIKSDO AI could not stream the generated video");
+                }
+                response.getBody().transferTo(outputStream);
+                return null;
+            });
     }
 
     public Map<String, Object> videoProviderStatus() {
