@@ -60,6 +60,7 @@ def test_capabilities_are_truthful_and_worker_driven(monkeypatch):
 
     monkeypatch.setattr("app.main.httpx.AsyncClient", FakeAsyncClient)
     monkeypatch.delenv("RIKSDO_VIDEO_WORKER_URL", raising=False)
+    monkeypatch.setenv("RIKSDO_HF_VIDEO_ENABLED", "false")
     payload = client.get("/capabilities").json()
     assert payload["chat"]["status"] == "configured"
     assert payload["text_to_video"]["status"] == "unavailable"
@@ -82,6 +83,7 @@ def test_media_task_requires_authentication():
 
 def test_media_task_fails_clearly_without_worker(monkeypatch):
     monkeypatch.delenv("RIKSDO_VIDEO_WORKER_URL", raising=False)
+    monkeypatch.setenv("RIKSDO_HF_VIDEO_ENABLED", "false")
     response = client.post("/v1/media/text_to_video", headers=AUTH, json={"prompt": "A cinematic mountain sunrise"})
     assert response.status_code == 503
     assert "not connected" in response.json()["detail"].lower()
@@ -218,3 +220,45 @@ def test_media_job_status_returns_404_for_unknown_worker_job(monkeypatch):
     monkeypatch.setattr("app.main.httpx.AsyncClient", FakeAsyncClient)
     response = client.get("/v1/media/text_to_video/jobs/missing", headers=AUTH)
     assert response.status_code == 404
+
+
+def test_builtin_ltx_video_submission_creates_real_provider_job(monkeypatch):
+    import asyncio
+    from app.main import create_app
+
+    async def fake_generate(prompt):
+        assert prompt == "A cinematic mountain sunrise"
+        return "https://ltx-2-3.hf.space/gradio_api/file=video.mp4"
+
+    monkeypatch.delenv("RIKSDO_VIDEO_WORKER_URL", raising=False)
+    monkeypatch.setenv("RIKSDO_HF_VIDEO_ENABLED", "true")
+    monkeypatch.setattr("app.main.generate_hf_video", fake_generate)
+    test_client = TestClient(create_app(FakeEngine(), api_key=API_KEY))
+    response = test_client.post(
+        "/v1/media/text_to_video",
+        headers=AUTH,
+        json={"prompt": "A cinematic mountain sunrise"},
+    )
+    assert response.status_code == 200
+    job_id = response.json()["job_id"]
+    assert job_id.startswith("ltx_")
+    assert response.json()["provider"].startswith("Lightricks LTX-2.3")
+    assert response.json()["status"] in {"queued", "processing", "succeeded"}
+    # The job is owned by this platform process; status polling never creates a second render.
+    status = test_client.get(f"/v1/media/text_to_video/jobs/{job_id}", headers=AUTH)
+    assert status.status_code == 200
+    assert status.json()["job_id"] == job_id
+
+
+def test_builtin_ltx_video_capability_reports_live_space_health(monkeypatch):
+    async def healthy_space():
+        return True
+
+    monkeypatch.delenv("RIKSDO_VIDEO_WORKER_URL", raising=False)
+    monkeypatch.setenv("RIKSDO_HF_VIDEO_ENABLED", "true")
+    monkeypatch.setattr("app.main.check_space", healthy_space)
+    payload = client.get("/capabilities").json()
+    assert payload["text_to_video"]["status"] == "configured"
+    assert payload["text_to_video"]["worker_configured"] is True
+    assert payload["text_to_video"]["health"] == "healthy"
+    assert "shared, limited free quota" in payload["text_to_video"]["note"]
