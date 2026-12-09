@@ -8,7 +8,7 @@ RIKSDO AI is the orchestration and inference API for models operated by RIKSDO. 
 - Worker gateway: authenticated POST /v1/media/{modality} forwards work only to the configured RIKSDO-owned worker URL.
 - Capabilities: GET /capabilities reports a modality as configured only when its RIKSDO worker URL is present, and reports health separately.
 - Text-to-video: a new original RIKSDO Video v0 training and inference prototype is in [video-model](video-model/README.md). It starts from random weights and requires licensed training clips and GPU training before it can generate anything.
-- No Hugging Face, external provider, or hosted demo fallback is used.
+- The default RIKSDO-owned worker routes never silently fall back to Hugging Face or hosted demos. An explicitly configured optional Agnes cloud-video adapter is documented below; it uses the provider GPU, not RIKSDO-owned inference hardware.
 - FFmpeg renderer: retained for basic editing/assembly only. It is not generative AI footage.
 
 ## RIKSDO Video v0
@@ -21,9 +21,9 @@ See [the model training guide](video-model/README.md) for dataset preparation, t
 
 ## Model ownership and execution
 
-RIKSDO controls the model architecture, training code, checkpoint format, inference service, and API. The initial model is randomly initialized; it is not a renamed Hugging Face model. Building a useful video model requires a suitable dataset, substantial GPU compute, repeated training, evaluation, and maintenance.
+RIKSDO controls its original model architecture, training code, checkpoint format, inference service, and API. The initial model is randomly initialized; it is not a renamed Hugging Face model. The optional Agnes adapter is a separate provider integration, not RIKSDO-owned model weights or inference. Building a useful RIKSDO-owned video model requires a suitable dataset, substantial GPU compute, repeated training, evaluation, and maintenance.
 
-The current Android phone and free CPU-only Render service cannot train or run a cinematic video diffusion model. Do not claim real prompt-to-video is available until a trained self-hosted model worker is deployed and a real generation has been verified. This gateway does not route prompts to an external hosted inference provider.
+The current Android phone and free CPU-only Render service cannot train or run a cinematic video diffusion model. Do not claim real prompt-to-video is available until a trained self-hosted model worker is deployed and a real generation has been verified. The RIKSDO-owned worker path does not route prompts to external hosted inference. The optional Agnes endpoint is an explicit cloud-provider route and must be enabled with a server-side key.
 
 ## Render deployment
 
