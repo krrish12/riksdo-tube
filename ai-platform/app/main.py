@@ -77,7 +77,11 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
                 headers = {"Authorization": f"Bearer {token}"} if token else {}
                 try:
                     response = await client.get(f"{target.rstrip('/')}/health", headers=headers)
-                    payload[modality]["health"] = "healthy" if response.is_success else "unhealthy"
+                    if not response.is_success:
+                        payload[modality]["health"] = "unhealthy"
+                    else:
+                        health_body = response.json()
+                        payload[modality]["health"] = "healthy" if health_body.get("status") == "ready" else "not_ready"
                 except httpx.HTTPError:
                     payload[modality]["health"] = "unreachable"
             await asyncio.gather(*(probe(modality) for modality in WORKERS))
