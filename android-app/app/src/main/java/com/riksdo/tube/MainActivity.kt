@@ -320,14 +320,14 @@ private fun RiksdoApp() {
                                     var output = result["output_url"]?.toString() ?: result["video_url"]?.toString()
                                     aiVideoMessage = "Worker response: $status" + (jobId?.let { " • Job $it" } ?: "")
                                     if (jobId != null && output.isNullOrBlank() && status !in listOf("completed", "succeeded", "success", "failed", "error")) {
-                                        repeat(40) {
+                                        for (attempt in 0 until 40) {
                                             delay(3000)
                                             result = RiksdoApiClient.service.getAiMediaJobStatus("text_to_video", jobId)
                                             status = result["status"]?.toString()?.lowercase() ?: "processing"
                                             val progress = result["progress"]?.toString()
                                             output = result["output_url"]?.toString() ?: result["video_url"]?.toString()
                                             aiVideoMessage = "Generation status: $status" + (progress?.let { " • $it" } ?: "")
-                                            if (!output.isNullOrBlank() || status in listOf("completed", "succeeded", "success", "failed", "error", "cancelled")) return@repeat
+                                            if (!output.isNullOrBlank() || status in listOf("completed", "succeeded", "success", "failed", "error", "cancelled")) break
                                         }
                                     }
                                     if (!output.isNullOrBlank()) {
