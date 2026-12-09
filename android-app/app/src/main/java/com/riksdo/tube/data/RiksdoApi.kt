@@ -45,7 +45,8 @@ data class AiCapabilityDto(
     val status: String,
     val candidate: String? = null,
     val description: String? = null,
-    val worker_configured: Boolean? = null
+    val worker_configured: Boolean? = null,
+    val health: String? = null
 )
 data class AiCapabilitiesResponse(
     val chat: AiCapabilityDto,
