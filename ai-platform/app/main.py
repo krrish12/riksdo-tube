@@ -9,7 +9,7 @@ from typing import Protocol
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from .capabilities import WORKERS, all_capabilities, worker_url
 from .engine import QwenChatEngine
@@ -38,6 +38,16 @@ class ChatEngine(Protocol):
     model_id: str
     loaded: bool
     def generate(self, messages: list[dict[str, str]], max_tokens: int, temperature: float) -> str: ...
+
+
+
+def rewrite_media_output_url(modality: str, payload: dict) -> dict:
+    output = payload.get("video_url") or payload.get("output_url")
+    if isinstance(output, str) and output.startswith("/outputs/"):
+        filename = output.rsplit("/", 1)[-1]
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,128}\.mp4", filename):
+            payload["video_url"] = f"/v1/media/{modality}/outputs/{filename}"
+    return payload
 
 def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> FastAPI:
     app = FastAPI(title="RIKSDO AI Platform", version="0.2.0", description="Modular self-hosted AI gateway for chat and independently hosted multimodal model workers.")
@@ -118,7 +128,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
             async with httpx.AsyncClient(timeout=worker_timeout_seconds(modality)) as client:
                 result = await client.post(f"{target.rstrip('/')}/v1/generate", json={"modality": modality, **body.model_dump()}, headers=headers)
                 result.raise_for_status()
-                return result.json()
+                return rewrite_media_output_url(modality, result.json())
         except httpx.TimeoutException as exc:
             raise HTTPException(status_code=504, detail=f"{modality} worker timed out") from exc
         except httpx.HTTPStatusError as exc:
@@ -145,7 +155,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
             async with httpx.AsyncClient(timeout=15.0) as client:
                 response = await client.get(f"{target.rstrip('/')}/v1/jobs/{job_id}", headers=headers)
                 response.raise_for_status()
-                return response.json()
+                return rewrite_media_output_url(modality, response.json())
         except httpx.TimeoutException as exc:
             raise HTTPException(status_code=504, detail=f"{modality} worker status request timed out") from exc
         except httpx.HTTPStatusError as exc:
@@ -156,6 +166,57 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         except (httpx.HTTPError, ValueError) as exc:
             logger.exception("%s worker status request failed", modality)
             raise HTTPException(status_code=503, detail=f"{modality} worker is unreachable or returned invalid JSON") from exc
+
+
+    @app.get("/v1/media/{modality}/outputs/{filename}")
+    async def media_output(modality: str, filename: str, request: Request):
+        authorize(request)
+        worker_config = WORKERS.get(modality)
+        if worker_config is None or modality not in {"text_to_video", "image_to_video"}:
+            raise HTTPException(status_code=404, detail="Unknown video modality")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}\.mp4", filename):
+            raise HTTPException(status_code=400, detail="Invalid video filename")
+        target = worker_url(modality)
+        if not target:
+            raise HTTPException(status_code=503, detail="Video model worker is not connected")
+        worker_token = os.getenv(f"{worker_config['env']}_TOKEN", "").strip()
+        headers = {"Authorization": f"Bearer {worker_token}"} if worker_token else {}
+        client = httpx.AsyncClient(timeout=None)
+        try:
+            upstream_request = client.build_request(
+                "GET", f"{target.rstrip('/')}/outputs/{filename}", headers=headers
+            )
+            upstream = await client.send(upstream_request, stream=True)
+            if upstream.status_code == 404:
+                await upstream.aclose()
+                await client.aclose()
+                raise HTTPException(status_code=404, detail="Generated video was not found on the worker")
+            if not upstream.is_success:
+                await upstream.aclose()
+                await client.aclose()
+                raise HTTPException(status_code=502, detail="Video worker could not stream the generated file")
+        except HTTPException:
+            raise
+        except httpx.HTTPError as exc:
+            await client.aclose()
+            raise HTTPException(status_code=503, detail="Video worker output is unreachable") from exc
+
+        async def stream_video():
+            try:
+                async for chunk in upstream.aiter_bytes():
+                    yield chunk
+            finally:
+                await upstream.aclose()
+                await client.aclose()
+
+        headers_out = {"Content-Disposition": f'inline; filename="{filename}"'}
+        if upstream.headers.get("content-length"):
+            headers_out["Content-Length"] = upstream.headers["content-length"]
+        return StreamingResponse(
+            stream_video(),
+            media_type=upstream.headers.get("content-type", "video/mp4"),
+            headers=headers_out,
+        )
 
     @app.get("/v1/gpu/video/provider-status")
     async def cloud_gpu_video_provider_status(request: Request):
