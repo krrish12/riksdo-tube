@@ -164,9 +164,9 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         return await submit_video(body)
 
     @app.get("/v1/gpu/video/jobs/{video_id}")
-    async def cloud_gpu_video_status(video_id: str, request: Request):
+    async def cloud_gpu_video_status(video_id: str, request: Request, model: str = "agnes-video-2.5-flash"):
         authorize(request)
-        return await get_video_job(video_id)
+        return await get_video_job(video_id, model)
 
     @app.exception_handler(Exception)
     async def unexpected_error(_request: Request, exc: Exception):
