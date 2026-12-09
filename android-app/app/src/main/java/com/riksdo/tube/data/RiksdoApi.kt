@@ -2,6 +2,7 @@ package com.riksdo.tube.data
 
 import com.riksdo.tube.BuildConfig
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
@@ -9,6 +10,8 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Streaming
+import retrofit2.http.Url
 
 data class CreateVideoJobRequest(
     val prompt: String,
@@ -107,6 +110,10 @@ interface RiksdoApi {
 
     @POST("api/v1/ai/media/{modality}")
     suspend fun generateAiMedia(@Path("modality") modality: String, @Body request: AiMediaTaskRequest): Map<String, Any>
+
+    @Streaming
+    @GET
+    suspend fun downloadMediaOutput(@Url url: String): ResponseBody
 
     @GET("api/v1/ai/media/{modality}/jobs/{jobId}")
     suspend fun getAiMediaJobStatus(
