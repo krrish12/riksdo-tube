@@ -101,66 +101,48 @@ public class AiPlatformClient {
         }
     }
 
+    public Map<String, Object> videoProviderStatus() {
+        ensureConfigured();
+        try {
+            Map<String, Object> result = client.get()
+                .uri("/v1/gpu/video/provider-status")
+                .headers(headers -> headers.setBearerAuth(apiKey))
+                .retrieve()
+                .body(Map.class);
+            if (result == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned no provider status");
+            return result;
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Video provider status is unavailable", exception);
+        }
+    }
+
     public Map<String, Object> generateCloudVideo(CloudVideoRequest request) {
         Map<String, Object> payload = new java.util.LinkedHashMap<>();
         payload.put("prompt", request.prompt());
-        payload.put("model", request.model());
-        payload.put("seconds", request.seconds());
+        payload.put("duration", request.duration());
+        payload.put("resolution", request.resolution());
         payload.put("aspect_ratio", request.aspect_ratio());
-        if (request.image_url() != null && !request.image_url().isBlank()) {
-            payload.put("image_url", request.image_url());
-        }
+        payload.put("cost_acknowledged", request.cost_acknowledged());
         return post("/v1/gpu/video/generate", payload, "Cloud video provider");
     }
 
     @SuppressWarnings("unchecked")
-    public Map<String, Object> cloudVideoJobStatus(String videoId, String model) {
-        if (videoId == null || !videoId.matches("[A-Za-z0-9_-]{1,200}")) {
+    public Map<String, Object> cloudVideoJobStatus(String videoId) {
+        if (videoId == null || !videoId.matches("[A-Za-z0-9_-]{1,128}")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid cloud video job ID");
-        }
-        if (!List.of("agnes-video-2.5-flash", "agnes-video-2.5").contains(model)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported cloud video model");
         }
         ensureConfigured();
         try {
             Map<String, Object> result = client.get()
-                .uri(uriBuilder -> uriBuilder.path("/v1/gpu/video/jobs/{videoId}")
-                    .queryParam("model", model).build(videoId))
+                .uri("/v1/gpu/video/jobs/{videoId}", videoId)
                 .headers(headers -> headers.setBearerAuth(apiKey))
                 .retrieve()
                 .body(Map.class);
-            if (result == null) {
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned no cloud video status");
-            }
+            if (result == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned no cloud video status");
             return result;
         } catch (RestClientException exception) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Cloud video status is unavailable", exception);
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> post(String path, Map<String, Object> payload, String serviceName) {
-        ensureConfigured();
-        try {
-            Map<String, Object> result = client.post()
-                .uri(path)
-                .headers(headers -> headers.setBearerAuth(apiKey))
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(payload)
-                .retrieve()
-                .body(Map.class);
-            if (result == null) {
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, serviceName + " returned no response");
-            }
-            return result;
-        } catch (RestClientException exception) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, serviceName + " is unavailable or rejected the request", exception);
-        }
-    }
 
-    private void ensureConfigured() {
-        if (apiKey.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI service key is not configured");
-        }
-    }
-}
