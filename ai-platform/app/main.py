@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from .capabilities import WORKERS, all_capabilities, worker_url
 from .engine import QwenChatEngine
 from .schemas import ChatCompletionRequest, MediaTaskRequest
+from .agnes_video import CloudVideoRequest, get_video_job, submit_video
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("riksdo.ai")
@@ -156,6 +157,16 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         except (httpx.HTTPError, ValueError) as exc:
             logger.exception("%s worker status request failed", modality)
             raise HTTPException(status_code=503, detail=f"{modality} worker is unreachable or returned invalid JSON") from exc
+
+    @app.post("/v1/gpu/video/generate", status_code=202)
+    async def cloud_gpu_video_generate(body: CloudVideoRequest, request: Request):
+        authorize(request)
+        return await submit_video(body)
+
+    @app.get("/v1/gpu/video/jobs/{video_id}")
+    async def cloud_gpu_video_status(video_id: str, request: Request):
+        authorize(request)
+        return await get_video_job(video_id)
 
     @app.exception_handler(Exception)
     async def unexpected_error(_request: Request, exc: Exception):
