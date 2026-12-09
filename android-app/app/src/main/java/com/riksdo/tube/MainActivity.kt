@@ -30,7 +30,8 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults\nimport androidx.compose.material3.Checkbox
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -339,8 +340,8 @@ private fun RiksdoApp() {
                         isGenerating = aiVideoGenerating,
                         onCheckStatus = checkAiVideoStatus,
                         onBack = { if (!aiVideoGenerating) screen = AppScreen.HOME },
-                        onGenerate = {
-                            if (!aiVideoGenerating && aiVideoPrompt.isNotBlank()) {
+                        onGenerate = { acknowledged ->
+                            if (!aiVideoGenerating && aiVideoPrompt.isNotBlank() && acknowledged) {
                                 aiVideoGenerating = true
                                 scope.launch {
                                 aiVideoOutputUrl = null
@@ -349,9 +350,10 @@ private fun RiksdoApp() {
                                     var result = RiksdoApiClient.service.generateCloudVideo(
                                         com.riksdo.tube.data.CloudVideoRequest(
                                             prompt = aiVideoPrompt.trim(),
-                                            model = "agnes-video-2.5-flash",
-                                            seconds = 5,
-                                            aspect_ratio = "16:9"
+                                            duration = 5,
+                                            resolution = "720p",
+                                            aspect_ratio = "16:9",
+                                            cost_acknowledged = acknowledged
                                         )
                                     )
                                     val jobId = result["job_id"]?.toString()
@@ -450,7 +452,8 @@ private fun HomeScreen(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("One AI platform.\nMany possibilities.", color = Color.White, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
+            Text("One AI platform.
+Many possibilities.", color = Color.White, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
             Text("Chat is the current AI foundation. Vision, natural voice and generative video connect through dedicated model workers.", color = Muted, fontSize = 14.sp)
         }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF131827)), shape = RoundedCornerShape(16.dp)) {
@@ -724,9 +727,28 @@ private fun AiVideoScreen(
     isGenerating: Boolean,
     onCheckStatus: () -> Unit,
     onBack: () -> Unit,
-    onGenerate: () -> Unit
+    onGenerate: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    var priceEstimate by remember { mutableStateOf<String?>(null) }
+    var priceMessage by remember { mutableStateOf("Checking fal.ai pricing…") }
+    var costAcknowledged by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        try {
+            val status = RiksdoApiClient.service.getCloudVideoProviderStatus()
+            val pricing = status["pricing"] as? Map<*, *>
+            val unitPrice = (pricing?.get("unit_price") as? Number)?.toDouble()
+            val currency = pricing?.get("currency")?.toString() ?: "USD"
+            if (status["ready"] == true && unitPrice != null) {
+                priceEstimate = String.format(java.util.Locale.US, "%.4f %s", unitPrice * 5, currency)
+                priceMessage = "Estimated price for a 5-second 720p clip. Final charge may vary."
+            } else {
+                priceMessage = status["message"]?.toString() ?: "fal.ai pricing is not available."
+            }
+        } catch (error: Exception) {
+            priceMessage = "Could not verify fal.ai pricing: ${error.message ?: "connection error"}"
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = onBack) { Text("← Back to home", color = Violet) }
         Text("AI video generation", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
@@ -739,7 +761,13 @@ private fun AiVideoScreen(
             placeholder = { Text("Describe the video you want to generate…") },
             shape = RoundedCornerShape(16.dp)
         )
-        Text(priceEstimate?.let { "Estimated generation cost: $it" } ?: priceMessage, color = Muted, fontSize = 12.sp)\n        Text("fal.ai uses prepaid credits. Generation is not free.", color = Color(0xFFFFC27A), fontSize = 11.sp)\n        Row(verticalAlignment = Alignment.CenterVertically) {\n            Checkbox(checked = costAcknowledged, onCheckedChange = { costAcknowledged = it }, enabled = priceEstimate != null && !isGenerating)\n            Text("I reviewed the estimate and authorize this generation.", color = Color.White, fontSize = 11.sp)\n        }\n        Button(onClick = { onGenerate(costAcknowledged) }, enabled = prompt.isNotBlank() && !isGenerating && priceEstimate != null && costAcknowledged, modifier = Modifier.fillMaxWidth()) {
+        Text(priceEstimate?.let { "Estimated generation cost: $it" } ?: priceMessage, color = Muted, fontSize = 12.sp)
+        Text("fal.ai uses prepaid credits. Generation is not free.", color = Color(0xFFFFC27A), fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = costAcknowledged, onCheckedChange = { costAcknowledged = it }, enabled = priceEstimate != null && !isGenerating)
+            Text("I reviewed the estimate and authorize this generation.", color = Color.White, fontSize = 11.sp)
+        }
+        Button(onClick = { onGenerate(costAcknowledged) }, enabled = prompt.isNotBlank() && !isGenerating && priceEstimate != null && costAcknowledged, modifier = Modifier.fillMaxWidth()) {
             Text(if (isGenerating) "Generating… please wait" else "Generate with cloud AI")
         }
         if (isGenerating) {
