@@ -345,6 +345,7 @@ private fun RiksdoApp() {
                         jobId = aiVideoJobId,
                         durationSeconds = aiVideoDuration,
                         onDurationChange = { aiVideoDuration = it },
+                        workerReady = aiCapabilities?.text_to_video?.health.equals("healthy", ignoreCase = true),
                         isGenerating = aiVideoGenerating,
                         onCheckStatus = checkAiVideoStatus,
                         onBack = { if (!aiVideoGenerating) screen = AppScreen.HOME },
@@ -720,6 +721,7 @@ private fun AiVideoScreen(
     jobId: String?,
     durationSeconds: Int,
     onDurationChange: (Int) -> Unit,
+    workerReady: Boolean,
     isGenerating: Boolean,
     onCheckStatus: () -> Unit,
     onBack: () -> Unit,
@@ -729,7 +731,7 @@ private fun AiVideoScreen(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = onBack) { Text("← Back to home", color = Violet) }
         Text("AI video generation", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Text("Creates generated footage only when a RIKSDO-controlled free GPU worker is connected. No paid provider or storyboard fallback is used.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+        Text(if (workerReady) "RIKSDO free GPU worker is ready. Requests go directly to the connected self-hosted Wan2.2 model." else "Free GPU worker is not connected and ready yet. Generation stays disabled; no paid provider is contacted.", color = if (workerReady) Cyan else Muted, fontSize = 13.sp, lineHeight = 19.sp)
         OutlinedTextField(
             value = prompt,
             onValueChange = onPromptChange,
@@ -747,8 +749,8 @@ private fun AiVideoScreen(
             }
         }
         Text("Selected output: ${durationSeconds} seconds • 1280×704 • free-worker only", color = Muted, fontSize = 12.sp)
-        Button(onClick = { onGenerate(true) }, enabled = prompt.isNotBlank() && !isGenerating, modifier = Modifier.fillMaxWidth()) {
-            Text(if (isGenerating) "Submitting…" else "Generate with RIKSDO free GPU")
+        Button(onClick = { onGenerate(true) }, enabled = prompt.isNotBlank() && !isGenerating && workerReady, modifier = Modifier.fillMaxWidth()) {
+            Text(if (isGenerating) "Submitting…" else if (workerReady) "Generate with RIKSDO free GPU" else "Waiting for free GPU worker")
         }
         if (isGenerating) {
             Text("This request is being sent to the connected free GPU worker.", color = Muted, fontSize = 11.sp)
