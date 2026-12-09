@@ -18,6 +18,20 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("riksdo.ai")
 MODEL_ID = os.getenv("RIKSDO_MODEL_ID", "Qwen/Qwen3-0.6B")
 WORKER_TIMEOUT_SECONDS = float(os.getenv("RIKSDO_WORKER_TIMEOUT_SECONDS", "30"))
+MODALITY_TIMEOUT_DEFAULTS = {
+    "vision": 120,
+    "speech_to_text": 300,
+    "text_to_speech": 180,
+    "text_to_video": 900,
+    "image_to_video": 900,
+}
+
+def worker_timeout_seconds(modality: str) -> float:
+    """Resolve a per-modality timeout, falling back to the global setting."""
+    env_name = f"RIKSDO_{modality.upper()}_WORKER_TIMEOUT_SECONDS"
+    default = MODALITY_TIMEOUT_DEFAULTS.get(modality, WORKER_TIMEOUT_SECONDS)
+    configured = os.getenv(env_name)
+    return max(1.0, float(configured)) if configured else max(1.0, float(default))
 
 class ChatEngine(Protocol):
     model_id: str
