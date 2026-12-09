@@ -51,7 +51,7 @@ def diffusion_loss(model, clean, prompts, alpha_bar, steps, device, generator=No
     noisy = torch.sqrt(a_bar) * clean + torch.sqrt(1 - a_bar) * noise
     tokens = torch.cat([tokenize(prompt, device) for prompt in prompts], dim=0)
     # Train an unconditional path so inference can use classifier-free guidance.
-    drop_text = torch.rand((batch, 1), device=device) < 0.1
+    drop_text = torch.rand((batch, 1), device=device, generator=generator) < 0.1
     tokens = tokens.masked_fill(drop_text, 0)
     prediction = model(noisy, t, tokens)
     return F.mse_loss(prediction.float(), noise.float())
@@ -149,7 +149,6 @@ def main():
         else:
             print(f"epoch={epoch + 1}/{args.epochs} train_loss={train_loss:.6f}")
 
-        output.parent.mkdir(parents=True, exist_ok=True)
         checkpoint = {"model": core.state_dict(), "optimizer": optimizer.state_dict(),
                       "epoch": epoch + 1, "steps": args.steps,
                       "best_validation_loss": best_validation_loss,
