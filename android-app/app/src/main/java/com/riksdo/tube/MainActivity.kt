@@ -156,6 +156,7 @@ private fun RiksdoApp() {
     var aiVideoPrompt by remember { mutableStateOf("") }
     var aiVideoMessage by remember { mutableStateOf("") }
     var aiVideoOutputUrl by remember { mutableStateOf<String?>(null) }
+    var aiVideoGenerating by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         backendStatus = try {
@@ -302,9 +303,12 @@ private fun RiksdoApp() {
                         onPromptChange = { aiVideoPrompt = it },
                         message = aiVideoMessage,
                         outputUrl = aiVideoOutputUrl,
-                        onBack = { screen = AppScreen.HOME },
+                        isGenerating = aiVideoGenerating,
+                        onBack = { if (!aiVideoGenerating) screen = AppScreen.HOME },
                         onGenerate = {
-                            scope.launch {
+                            if (!aiVideoGenerating && aiVideoPrompt.isNotBlank()) {
+                                aiVideoGenerating = true
+                                scope.launch {
                                 aiVideoOutputUrl = null
                                 aiVideoMessage = "Submitting to the configured text-to-video worker…"
                                 try {
@@ -319,7 +323,7 @@ private fun RiksdoApp() {
                                     var status = result["status"]?.toString()?.lowercase() ?: "submitted"
                                     var output = result["output_url"]?.toString() ?: result["video_url"]?.toString()
                                     aiVideoMessage = "Worker response: $status" + (jobId?.let { " • Job $it" } ?: "")
-                                    if (jobId != null && output.isNullOrBlank() && status !in listOf("completed", "succeeded", "success", "failed", "error")) {
+                                    if (jobId != null && output.isNullOrBlank() && status !in listOf("completed", "succeeded", "success", "failed", "error", "cancelled")) {
                                         for (attempt in 0 until 40) {
                                             delay(3000)
                                             result = RiksdoApiClient.service.getAiMediaJobStatus("text_to_video", jobId)
@@ -340,6 +344,9 @@ private fun RiksdoApp() {
                                     }
                                 } catch (error: Exception) {
                                     aiVideoMessage = "AI video worker unavailable or request failed. Check the connected worker configuration. Details: ${error.message ?: "request error"}"
+                                } finally {
+                                    aiVideoGenerating = false
+                                }
                                 }
                             }
                         }
@@ -664,6 +671,7 @@ private fun AiVideoScreen(
     onPromptChange: (String) -> Unit,
     message: String,
     outputUrl: String?,
+    isGenerating: Boolean,
     onBack: () -> Unit,
     onGenerate: () -> Unit
 ) {
@@ -680,8 +688,11 @@ private fun AiVideoScreen(
             placeholder = { Text("Describe the video you want to generate…") },
             shape = RoundedCornerShape(16.dp)
         )
-        Button(onClick = onGenerate, enabled = prompt.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-            Text("Submit to AI video worker")
+        Button(onClick = onGenerate, enabled = prompt.isNotBlank() && !isGenerating, modifier = Modifier.fillMaxWidth()) {
+            Text(if (isGenerating) "Generating… please wait" else "Submit to AI video worker")
+        }
+        if (isGenerating) {
+            Text("This request is active. Keep the app open while it checks the worker for a result.", color = Muted, fontSize = 11.sp)
         }
         if (message.isNotBlank()) {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
