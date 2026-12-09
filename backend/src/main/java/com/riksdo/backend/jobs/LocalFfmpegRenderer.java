@@ -38,14 +38,26 @@ public class LocalFfmpegRenderer {
      */
     public synchronized Path render(UUID jobId, String prompt, String language)
             throws IOException, InterruptedException {
+        return render(jobId, prompt, language, 15);
+    }
+
+    public synchronized Path render(UUID jobId, String prompt, String language, int durationSeconds)
+            throws IOException, InterruptedException {
+        if (durationSeconds < 5 || durationSeconds > 60 || durationSeconds % 5 != 0) {
+            throw new IllegalArgumentException("durationSeconds must be 5 to 60 in 5-second increments");
+        }
         Files.createDirectories(outputDir);
         Path work = Files.createTempDirectory(outputDir, jobId + "-");
         try {
             Path concat = work.resolve("concat.txt");
             String[] cards = {
-                "RIKSDO TUBE | " + language + "\n" + wrap(prompt, 32, 3),
-                "THE STORY\nA cinematic sequence\nSmooth visual transitions",
-                "CREATED WITH RIKSDO TUBE\nYour idea. Your story."
+                "RIKSDO TUBE | " + language + "
+" + wrap(prompt, 32, 3),
+                "THE STORY
+A cinematic sequence
+Smooth visual transitions",
+                "CREATED WITH RIKSDO TUBE
+Your idea. Your story."
             };
             StringBuilder manifest = new StringBuilder();
             for (int i = 0; i < cards.length; i++) {
@@ -60,16 +72,17 @@ public class LocalFfmpegRenderer {
                         + "box=1:boxcolor=black@0.38:boxborderw=18,"
                         + "zoompan=z='min(zoom+0.0005,1.05)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s="
                         + WIDTH + "x" + HEIGHT + ":fps=" + FPS
-                        + ",fade=t=in:st=0:d=0.35,fade=t=out:st=4.65:d=0.35";
+                        + ",fade=t=in:st=0:d=0.35,fade=t=out:st=" + Math.max(0.35, durationSeconds / 3.0 - 0.35) + ":d=0.35";
                 run(List.of(ffmpegPath, "-y", "-filter_threads", "1", "-threads", "1",
                         "-f", "lavfi", "-i",
                         "color=c=" + (i == 0 ? "0x17162C" : i == 1 ? "0x123047" : "0x20203A")
-                                + ":s=" + WIDTH + "x" + HEIGHT + ":r=" + FPS + ":d=5",
+                                + ":s=" + WIDTH + "x" + HEIGHT + ":r=" + FPS + ":d=" + (durationSeconds / 3.0),
                         "-vf", filter, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30",
                         "-threads", "1", "-pix_fmt", "yuv420p", "-an",
                         "-movflags", "+faststart", segment.toString()),
                         work, jobId, "scene " + (i + 1));
-                manifest.append("file '").append(segment.toString().replace("'", "'\\''")).append("'\n");
+                manifest.append("file '").append(segment.toString().replace("'", "'\\''")).append("'
+");
             }
             Files.writeString(concat, manifest, StandardCharsets.UTF_8);
             Path silentVideo = work.resolve("silent-video.mp4");
@@ -107,7 +120,8 @@ public class LocalFfmpegRenderer {
     }
 
     private String narrationText(String prompt) {
-        String clean = prompt.replaceAll("[\\r\\n]+", " ").replaceAll("\\s+", " ").trim();
+        String clean = prompt.replaceAll("[\\r\
+]+", " ").replaceAll("\\s+", " ").trim();
         if (clean.length() > 150) clean = clean.substring(0, 147).replaceAll("\\s+\\S*$", "") + "...";
         return "Here is your story. " + clean;
     }
@@ -167,13 +181,15 @@ public class LocalFfmpegRenderer {
     }
 
     private String wrap(String value, int width, int maxLines) {
-        String[] words = value.replaceAll("[\\r\\n]+", " ").split("\\s+");
+        String[] words = value.replaceAll("[\\r\
+]+", " ").split("\\s+");
         StringBuilder out = new StringBuilder();
         StringBuilder line = new StringBuilder();
         int lines = 1;
         for (String word : words) {
             if (line.length() + word.length() + 1 > width && line.length() > 0) {
-                out.append(line).append("\n");
+                out.append(line).append("
+");
                 line.setLength(0);
                 if (++lines > maxLines) break;
             }
