@@ -7,6 +7,7 @@ RIKSDO AI is the model-orchestration layer for the RIKSDO product. Chat, vision,
 - Chat gateway: Qwen3-0.6B through Transformers at POST /v1/chat/completions. Model weights download at runtime; this repository does not contain a newly pretrained RIKSDO foundation model.
 - Multimodal capability registry: GET /capabilities reports each worker as available only when its worker URL is configured.
 - Worker gateway: authenticated POST /v1/media/{modality} forwards tasks to the configured worker's POST /v1/generate endpoint.
+- Text-to-video fallback: when RIKSDO_VIDEO_WORKER_URL is unset, the platform can submit real prompt-to-video jobs to Lightricks LTX-2.3 Distilled on its public Hugging Face ZeroGPU Space. This is a shared demo service with limited free quota, queue/sleep risk, temporary hosted outputs, and no production SLA. Prompts are sent to Hugging Face. Set RIKSDO_HF_VIDEO_ENABLED=false to disable it; a configured RIKSDO_VIDEO_WORKER_URL takes precedence.
 - Video: the existing FFmpeg renderer remains a basic storyboard renderer. It is not used as a substitute for a missing text-to-video model.
 
 ## Worker configuration
@@ -19,6 +20,9 @@ Configure a private worker URL per modality:
 | Speech recognition | RIKSDO_STT_WORKER_URL |
 | Natural text-to-speech | RIKSDO_TTS_WORKER_URL |
 | Text-to-video | RIKSDO_VIDEO_WORKER_URL |
+| Built-in LTX-2.3 fallback | RIKSDO_HF_VIDEO_ENABLED (defaults to true; set false to disable) |
+| Hugging Face Space URL override | RIKSDO_HF_VIDEO_SPACE_URL (defaults to https://ltx-2-3.hf.space) |
+| Gradio API name override | RIKSDO_HF_VIDEO_API_NAME (defaults to /generate_video) |
 | Image-to-video | RIKSDO_IMAGE_VIDEO_WORKER_URL |
 
 Each worker must expose GET /health (2xx when ready) and accept POST /v1/generate with JSON containing modality, prompt, language, input_url and options. For long-running generation, return a JSON job descriptor containing a stable `job_id`; the worker must then expose GET /v1/jobs/{job_id} and return JSON status (for example `queued`, `processing`, `succeeded`, or `failed`), optional progress, output URL and error details. Short tasks may return their completed result directly. The platform probes worker health when GET /capabilities is called; Android displays configured versus healthy separately. Optional worker authentication is forwarded from the matching URL variable suffixed with _TOKEN (for example, RIKSDO_VIDEO_WORKER_URL_TOKEN). Worker URLs and tokens are server-side configuration only; never put them in Android or source control.
