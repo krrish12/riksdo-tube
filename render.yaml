@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: riksdo-tube-api
+    name: riksdo-tube-1
     runtime: docker
     plan: free
     region: singapore
