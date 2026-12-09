@@ -42,12 +42,12 @@ class CloudVideoRequest(BaseModel):
 
 def provider_config() -> tuple[str, str]:
     token = os.getenv("AGNES_API_KEY", "").strip()
-    base_url = os.getenv("AGNES_API_BASE", DEFAULT_BASE_URL).strip().rstrip("/")
+    base_url = (os.getenv("AGNES_BASE_URL") or os.getenv("AGNES_API_BASE") or DEFAULT_BASE_URL).strip().rstrip("/")
     if not token:
         raise HTTPException(status_code=503, detail="Cloud video provider is not configured: set AGNES_API_KEY on the server")
     parsed = urlparse(base_url)
     if parsed.scheme != "https" or not parsed.hostname:
-        raise HTTPException(status_code=503, detail="AGNES_API_BASE must be an HTTPS URL")
+        raise HTTPException(status_code=503, detail="AGNES_BASE_URL must be an HTTPS URL")
     return token, base_url
 
 
@@ -62,7 +62,7 @@ def normalized_status(payload: dict) -> dict:
         "job_id": payload.get("video_id") or payload.get("id"),
         "provider": "agnes",
         "model": payload.get("model"),
-        "status": status,
+        "status": {"in_progress": "processing", "processing": "processing", "queued": "queued", "completed": "completed", "failed": "failed"}.get(status, status),
         "progress": payload.get("progress"),
         "video_url": video_url,
         "error": payload.get("error"),
