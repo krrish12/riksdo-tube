@@ -134,3 +134,27 @@ def test_duration_validation_rejects_out_of_range_and_non_five_second_lengths():
             assert "duration_seconds" in str(exc)
         else:
             raise AssertionError(f"invalid duration {value} must be rejected")
+
+
+def test_duration_validation_rejects_fractional_and_boolean_values():
+    for value in (5.5, True, "5.5", "15.0"):
+        try:
+            wan22.validate_duration_seconds(value)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"invalid duration {value!r} must be rejected")
+
+
+def test_video_output_requires_worker_token(tmp_path, monkeypatch):
+    monkeypatch.setattr(wan22, "API_KEY", "worker-secret")
+    monkeypatch.setattr(wan22, "OUTPUT_DIR", tmp_path)
+    (tmp_path / "sample.mp4").write_bytes(b"fake-mp4")
+    try:
+        wan22.output_file("sample.mp4")
+    except wan22.HTTPException as exc:
+        assert exc.status_code == 401
+    else:
+        raise AssertionError("video output must require authentication")
+    response = wan22.output_file("sample.mp4", "Bearer worker-secret")
+    assert response.path == str(tmp_path / "sample.mp4")
