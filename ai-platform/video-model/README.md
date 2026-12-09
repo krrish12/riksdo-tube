@@ -8,6 +8,19 @@ The optional `wan22_worker.py` adapter runs the official pretrained Wan2.2 TI2V-
 
 Wan2.2 TI2V-5B supports text-to-video and image-to-video at 720p and 24 FPS. The official single-GPU 720p instructions specify at least 24 GB of GPU VRAM. The official model card lists Apache-2.0 licensing for the model. See the [official Wan2.2 repository](https://github.com/Wan-Video/Wan2.2), [official model card](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B), and [ModelScope model](https://modelscope.cn/models/Wan-AI/Wan2.2-TI2V-5B).
 
+### Temporary Google Colab GPU worker (best-effort free option)
+
+A ready-to-run notebook is included: [RIKSDO_Wan22_Colab_GPU_Worker.ipynb](./RIKSDO_Wan22_Colab_GPU_Worker.ipynb). Open it in Google Colab, select **Runtime → Change runtime type → GPU** if a GPU is offered, then run every cell from top to bottom.
+
+The notebook:
+- checks CUDA and actual VRAM before installing/downloading the model;
+- stops if no GPU is assigned or the GPU has less than 24 GiB VRAM;
+- installs the official Wan2.2 source and downloads the pretrained TI2V-5B checkpoint from ModelScope;
+- starts this repository's authenticated FastAPI worker;
+- creates a temporary HTTPS Cloudflare quick tunnel so the Render gateway can reach the worker.
+
+**Free Colab is best-effort, not guaranteed:** GPU availability, runtime duration and disconnections are controlled by Google. A commonly assigned smaller GPU will fail the 24 GiB check. The notebook cannot upgrade that GPU or bypass Colab's limits. Keep the runtime active during generation. Model weights, generated videos and the temporary tunnel are lost or change when the runtime resets. After a session starts, copy its temporary URL and configure the gateway's worker URL and token privately; never commit the token. A successful health check is not proof of generation—submit a real job and confirm the resulting MP4.
+
 ### Docker GPU worker setup
 
 The repository now contains a dedicated Docker image and Compose definition for the **Wan2.2 adapter**. This is separate from the Render CPU web service.
