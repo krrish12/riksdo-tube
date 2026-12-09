@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 import httpx
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field\nfrom typing import Literal
 
 logger = logging.getLogger(__name__)
 MODEL_ID = "fal-ai/wan/v2.7/text-to-video"
