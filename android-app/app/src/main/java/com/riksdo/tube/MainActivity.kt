@@ -344,7 +344,7 @@ private fun RiksdoApp() {
                                 aiVideoGenerating = true
                                 scope.launch {
                                 aiVideoOutputUrl = null
-                                aiVideoMessage = "Submitting to Agnes AI cloud video generation…"
+                                aiVideoMessage = "Submitting to fal.ai Wan 2.7…"
                                 try {
                                     var result = RiksdoApiClient.service.generateCloudVideo(
                                         com.riksdo.tube.data.CloudVideoRequest(
@@ -730,7 +730,7 @@ private fun AiVideoScreen(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = onBack) { Text("← Back to home", color = Violet) }
         Text("AI video generation", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Text("Sends a real text-to-video request to the Agnes cloud GPU API through the RIKSDO backend. No storyboard fallback is presented as AI footage.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+        Text("Sends a real Wan 2.7 text-to-video request through fal.ai. Provider usage is prepaid and can cost money. Review the displayed estimate before generating. No storyboard fallback is presented as AI footage.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
         OutlinedTextField(
             value = prompt,
             onValueChange = onPromptChange,
