@@ -16,3 +16,13 @@ def test_tokenizer_returns_fixed_length_ids():
     ids = tokenize("cinematic sunrise over mountains", torch.device("cpu"))
     assert ids.shape == (1, 32)
     assert ids.dtype == torch.long
+
+
+def test_guided_sampler_returns_valid_video_tensor():
+    from model import sample_video
+
+    model = RiksdoVideoDiffusion(width=32, cond_dim=64)
+    clip = sample_video(model, "a small boat on a lake", steps=2,
+                        frames=2, size=16, guidance_scale=1.5, device="cpu")
+    assert clip.shape == (1, 3, 2, 16, 16)
+    assert torch.isfinite(clip).all()
