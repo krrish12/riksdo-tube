@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import re
 import secrets
 import time
 import uuid
@@ -118,6 +119,35 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
             raise HTTPException(status_code=502, detail=f"{modality} worker rejected or failed the task") from exc
         except (httpx.HTTPError, ValueError) as exc:
             logger.exception("%s worker request failed", modality)
+            raise HTTPException(status_code=503, detail=f"{modality} worker is unreachable or returned invalid JSON") from exc
+
+    @app.get("/v1/media/{modality}/jobs/{job_id}")
+    async def media_job_status(modality: str, job_id: str, request: Request):
+        authorize(request)
+        worker_config = WORKERS.get(modality)
+        if worker_config is None:
+            raise HTTPException(status_code=404, detail="Unknown AI modality")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", job_id):
+            raise HTTPException(status_code=400, detail="Invalid worker job ID")
+        target = worker_url(modality)
+        if not target:
+            raise HTTPException(status_code=503, detail=f"{modality} model worker is not connected")
+        worker_token = os.getenv(f"{worker_config['env']}_TOKEN", "").strip()
+        headers = {"Authorization": f"Bearer {worker_token}"} if worker_token else {}
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                response = await client.get(f"{target.rstrip('/')}/v1/jobs/{job_id}", headers=headers)
+                response.raise_for_status()
+                return response.json()
+        except httpx.TimeoutException as exc:
+            raise HTTPException(status_code=504, detail=f"{modality} worker status request timed out") from exc
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                raise HTTPException(status_code=404, detail="Worker job was not found") from exc
+            logger.warning("%s worker status returned HTTP %s", modality, exc.response.status_code)
+            raise HTTPException(status_code=502, detail=f"{modality} worker could not return job status") from exc
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.exception("%s worker status request failed", modality)
             raise HTTPException(status_code=503, detail=f"{modality} worker is unreachable or returned invalid JSON") from exc
 
     @app.exception_handler(Exception)
