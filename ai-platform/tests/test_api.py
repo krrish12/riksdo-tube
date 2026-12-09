@@ -45,6 +45,20 @@ def test_streaming_is_explicitly_rejected():
     assert response.status_code == 422
 
 def test_capabilities_are_truthful_and_worker_driven(monkeypatch):
+    class HealthyResponse:
+        is_success = True
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def get(self, *args, **kwargs):
+            return HealthyResponse()
+
+    monkeypatch.setattr("app.main.httpx.AsyncClient", FakeAsyncClient)
     monkeypatch.delenv("RIKSDO_VIDEO_WORKER_URL", raising=False)
     payload = client.get("/capabilities").json()
     assert payload["chat"]["status"] == "configured"
@@ -54,6 +68,7 @@ def test_capabilities_are_truthful_and_worker_driven(monkeypatch):
     payload = client.get("/capabilities").json()
     assert payload["text_to_video"]["status"] == "configured"
     assert payload["text_to_video"]["worker_configured"] is True
+    assert payload["text_to_video"]["health"] == "healthy"
     assert "depends on the worker" in payload["text_to_video"]["note"]
 
 def test_all_multimodal_capabilities_are_listed():
