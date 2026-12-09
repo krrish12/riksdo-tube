@@ -82,7 +82,6 @@ def test_media_task_requires_authentication():
 
 def test_media_task_fails_clearly_without_worker(monkeypatch):
     monkeypatch.delenv("RIKSDO_VIDEO_WORKER_URL", raising=False)
-    monkeypatch.setenv("RIKSDO_HF_VIDEO_ENABLED", "false")
     response = client.post("/v1/media/text_to_video", headers=AUTH, json={"prompt": "A cinematic mountain sunrise"})
     assert response.status_code == 503
     assert "not connected" in response.json()["detail"].lower()
@@ -225,7 +224,6 @@ def test_lightweight_gateway_disables_local_chat(monkeypatch):
     from app.main import create_app
 
     monkeypatch.setenv("RIKSDO_CHAT_ENABLED", "false")
-    monkeypatch.setenv("RIKSDO_HF_VIDEO_ENABLED", "true")
     gateway = TestClient(create_app(FakeEngine(), api_key=API_KEY))
     assert gateway.get("/capabilities").json()["chat"]["status"] == "disabled"
     response = gateway.post(
