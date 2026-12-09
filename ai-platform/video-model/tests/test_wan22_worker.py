@@ -1,0 +1,46 @@
+import importlib.util
+import sys
+from pathlib import Path
+
+MODULE_PATH = Path(__file__).resolve().parents[1] / "wan22_worker.py"
+SPEC = importlib.util.spec_from_file_location("wan22_worker_test", MODULE_PATH)
+wan22 = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = wan22
+SPEC.loader.exec_module(wan22)
+
+
+def test_command_uses_official_wan22_ti2v_task_and_local_weights(tmp_path):
+    command = wan22.build_generation_command(
+        "A cinematic tracking shot through a rain-soaked neon street",
+        tmp_path / "scene.mp4",
+        size="1280*704",
+        seed=42,
+        sample_steps=30,
+    )
+    assert "--task" in command
+    assert command[command.index("--task") + 1] == "ti2v-5B"
+    assert command[command.index("--ckpt_dir") + 1] == str(wan22.WAN22_CHECKPOINT_DIR)
+    assert command[command.index("--save_file") + 1] == str(tmp_path / "scene.mp4")
+    assert "--offload_model" in command
+    assert "--t5_cpu" in command
+    assert command[command.index("--base_seed") + 1] == "42"
+
+
+def test_command_rejects_unsupported_resolution(tmp_path):
+    try:
+        wan22.build_generation_command("A cinematic shot", tmp_path / "scene.mp4", size="1920*1080")
+    except ValueError as exc:
+        assert "size" in str(exc)
+    else:
+        raise AssertionError("unsupported size must be rejected")
+
+
+def test_command_rejects_invalid_step_count(tmp_path):
+    try:
+        wan22.build_generation_command(
+            "A cinematic shot", tmp_path / "scene.mp4", sample_steps=0
+        )
+    except ValueError as exc:
+        assert "sample_steps" in str(exc)
+    else:
+        raise AssertionError("invalid step count must be rejected")
