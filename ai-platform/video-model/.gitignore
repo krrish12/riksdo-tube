@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.gpu.example
+models/
+outputs/
+*.mp4
+*.safetensors
+*.pth
+*.pt
+*.bin
