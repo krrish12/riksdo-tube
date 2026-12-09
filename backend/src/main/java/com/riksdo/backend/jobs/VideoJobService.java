@@ -33,10 +33,6 @@ public class VideoJobService {
         if (durationSeconds < 5 || durationSeconds > 60 || durationSeconds % 5 != 0) {
             throw new IllegalArgumentException("durationSeconds must be 5 to 60 in 5-second increments");
         }
-        int durationSeconds = request.durationSeconds() == null ? 15 : request.durationSeconds();
-        if (durationSeconds < 5 || durationSeconds > 60 || durationSeconds % 5 != 0) {
-            throw new IllegalArgumentException("durationSeconds must be 5 to 60 in 5-second increments");
-        }
         if (sourceType.equals("IMAGE") && (request.imageUrl() == null || request.imageUrl().isBlank())) {
             throw new IllegalArgumentException("imageUrl is required for IMAGE jobs");
         }
