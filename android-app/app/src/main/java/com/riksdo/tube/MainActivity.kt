@@ -354,12 +354,12 @@ private fun RiksdoApp() {
                                     val jobId = result["job_id"]?.toString()
                                     aiVideoJobId = jobId
                                     var status = result["status"]?.toString()?.lowercase() ?: "submitted"
-                                    var output = result["output_url"]?.toString() ?: result["video_url"]?.toString()
-                                    aiVideoMessage = "Worker response: $status" + (jobId?.let { " • Job $it" } ?: "")
+                                    var output = result["video_url"]?.toString() ?: result["output_url"]?.toString()
+                                    aiVideoMessage = "Cloud provider response: $status" + (jobId?.let { " • Job $it" } ?: "")
                                     if (jobId != null && output.isNullOrBlank() && status !in listOf("completed", "succeeded", "success", "failed", "error", "cancelled")) {
                                         for (attempt in 0 until 40) {
                                             delay(3000)
-                                            result = RiksdoApiClient.service.getAiMediaJobStatus("text_to_video", jobId)
+                                            result = RiksdoApiClient.service.getCloudVideoJobStatus(jobId)
                                             status = result["status"]?.toString()?.lowercase() ?: "processing"
                                             val progress = result["progress"]?.toString()
                                             output = result["output_url"]?.toString() ?: result["video_url"]?.toString()
@@ -369,9 +369,9 @@ private fun RiksdoApp() {
                                     }
                                     if (!output.isNullOrBlank()) {
                                         aiVideoOutputUrl = if (output!!.startsWith("https://") || output.startsWith("http://")) output else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + output
-                                        aiVideoMessage = "Worker returned a video result."
+                                        aiVideoMessage = "Cloud provider returned a generated video."
                                     } else if (status in listOf("failed", "error", "cancelled")) {
-                                        aiVideoMessage = "Worker reported $status: ${result["error"] ?: result["error_message"] ?: "No details supplied"}"
+                                        aiVideoMessage = "Cloud provider reported $status: ${result["error"] ?: result["error_message"] ?: "No details supplied"}"
                                     } else {
                                         aiVideoMessage += " • Still processing or no output URL returned."
                                     }
