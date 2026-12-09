@@ -362,7 +362,7 @@ private fun RiksdoApp() {
                                                 language = selectedLanguage,
                                                 options = mapOf(
                                                     "duration_seconds" to aiVideoDuration.toString(),
-                                                    "resolution" to "480p",
+                                                    "size" to "1280*704",
                                                     "aspect_ratio" to "16:9"
                                                 )
                                             )
@@ -747,7 +747,7 @@ private fun AiVideoScreen(
                 }
             }
         }
-        Text("Selected output: ${durationSeconds} seconds • 480p • 16:9 • free-worker only", color = Muted, fontSize = 12.sp)
+        Text("Selected output: ${durationSeconds} seconds • 1280×704 • free-worker only", color = Muted, fontSize = 12.sp)
         Button(onClick = { onGenerate(true) }, enabled = prompt.isNotBlank() && !isGenerating, modifier = Modifier.fillMaxWidth()) {
             Text(if (isGenerating) "Submitting…" else "Generate with RIKSDO free GPU")
         }
