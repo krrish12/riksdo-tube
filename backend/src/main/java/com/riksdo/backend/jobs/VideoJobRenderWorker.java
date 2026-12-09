@@ -34,7 +34,7 @@ public class VideoJobRenderWorker {
                 throw new IllegalArgumentException(
                         "Image rendering is not enabled yet; a secure image upload is required.");
             }
-            renderer.render(job.getId(), job.getPrompt(), job.getLanguage());
+            renderer.render(job.getId(), job.getPrompt(), job.getLanguage(), job.getDurationSeconds());
             job.markCompleted("/api/v1/video-jobs/" + id + "/video");
             repository.save(job);
             log.info("Video render completed successfully; jobId={}", id);
