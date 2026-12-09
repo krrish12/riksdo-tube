@@ -149,6 +149,7 @@ private fun RiksdoApp() {
     var screen by remember { mutableStateOf(AppScreen.HOME) }
     var selectedLanguage by remember { mutableStateOf("English") }
     var prompt by remember { mutableStateOf("") }
+    var selectedDuration by remember { mutableStateOf(15) }
     var submissionMessage by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
@@ -162,6 +163,7 @@ private fun RiksdoApp() {
     var aiVideoOutputUrl by remember { mutableStateOf<String?>(null) }
     var aiVideoJobId by remember { mutableStateOf<String?>(null) }
     var aiVideoGenerating by remember { mutableStateOf(false) }
+    var aiVideoDuration by remember { mutableStateOf(15) }
 
     LaunchedEffect(Unit) {
         backendStatus = try {
@@ -199,16 +201,16 @@ private fun RiksdoApp() {
             aiVideoGenerating = true
             scope.launch {
                 try {
-                    val result = RiksdoApiClient.service.getCloudVideoJobStatus(jobId)
+                    val result = RiksdoApiClient.service.getAiMediaJobStatus("text_to_video", jobId)
                     val status = result["status"]?.toString()?.lowercase() ?: "processing"
                     val output = result["video_url"]?.toString() ?: result["output_url"]?.toString()
                     val progress = result["progress"]?.toString()
                     if (!output.isNullOrBlank()) {
                         aiVideoOutputUrl = if (output.startsWith("https://") || output.startsWith("http://")) output
                             else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + output
-                        aiVideoMessage = "Cloud video provider returned a generated video."
+                        aiVideoMessage = "RIKSDO free GPU worker returned a generated video."
                     } else if (status in listOf("failed", "error", "cancelled")) {
-                        aiVideoMessage = "Cloud video provider reported $status: ${result["error"] ?: result["error_message"] ?: "No details supplied"}"
+                        aiVideoMessage = "RIKSDO GPU worker reported $status: ${result["error"] ?: result["error_message"] ?: "No details supplied"}"
                     } else {
                         aiVideoMessage = "Generation status: $status" + (progress?.let { " • $it" } ?: "") + " • Job $jobId"
                     }
@@ -286,6 +288,8 @@ private fun RiksdoApp() {
                         submissionMessage = submissionMessage,
                         language = selectedLanguage,
                         onLanguageChange = { selectedLanguage = it },
+                        durationSeconds = selectedDuration,
+                        onDurationChange = { selectedDuration = it },
                         imageSelected = false,
                         onChooseImage = null,
                         onGenerate = {
@@ -294,7 +298,7 @@ private fun RiksdoApp() {
                                     submissionMessage = "Submitting your text video request…"
                                     try {
                                         val result = RiksdoApiClient.service.createVideoJob(
-                                            CreateVideoJobRequest(prompt.trim(), selectedLanguage, "TEXT")
+                                            CreateVideoJobRequest(prompt.trim(), selectedLanguage, "TEXT", durationSeconds = selectedDuration)
                                         )
                                         history.add(0, result)
                                         submissionMessage = "Job accepted: ${result.jobId} • ${result.status}"
@@ -315,6 +319,8 @@ private fun RiksdoApp() {
                         submissionMessage = submissionMessage,
                         language = selectedLanguage,
                         onLanguageChange = { selectedLanguage = it },
+                        durationSeconds = selectedDuration,
+                        onDurationChange = { selectedDuration = it },
                         imageSelected = selectedImage != null,
                         onChooseImage = { imagePicker.launch("image/*") },
                         onGenerate = {
@@ -337,6 +343,8 @@ private fun RiksdoApp() {
                         message = aiVideoMessage,
                         outputUrl = aiVideoOutputUrl,
                         jobId = aiVideoJobId,
+                        durationSeconds = aiVideoDuration,
+                        onDurationChange = { aiVideoDuration = it },
                         isGenerating = aiVideoGenerating,
                         onCheckStatus = checkAiVideoStatus,
                         onBack = { if (!aiVideoGenerating) screen = AppScreen.HOME },
@@ -558,6 +566,8 @@ private fun CreateScreen(
     submissionMessage: String,
     language: String,
     onLanguageChange: (String) -> Unit,
+    durationSeconds: Int,
+    onDurationChange: (Int) -> Unit,
     imageSelected: Boolean,
     onChooseImage: (() -> Unit)?,
     onGenerate: () -> Unit,
@@ -611,6 +621,14 @@ private fun CreateScreen(
                 }
             }
         }
+        Text("VIDEO LENGTH", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(5, 10, 15, 30, 60).forEach { seconds ->
+                OutlinedButton(onClick = { onDurationChange(seconds) }, modifier = Modifier.weight(1f)) {
+                    Text(if (durationSeconds == seconds) "${seconds}s ✓" else "${seconds}s")
+                }
+            }
+        }
         Text("OUTPUT LANGUAGE", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         OutlinedButton(onClick = { languageMenu = true }, modifier = Modifier.fillMaxWidth()) {
             Text(language, color = Color.White)
@@ -629,7 +647,7 @@ private fun CreateScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             androidx.compose.material3.Icon(Icons.Default.PlayCircle, contentDescription = null)
-            Text("  Create storyboard video")
+            Text("  Create storyboard video · ${durationSeconds}s")
         }
         Text(
             if (onChooseImage == null) {
