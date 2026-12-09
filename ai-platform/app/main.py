@@ -158,15 +158,20 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
             logger.exception("%s worker status request failed", modality)
             raise HTTPException(status_code=503, detail=f"{modality} worker is unreachable or returned invalid JSON") from exc
 
+    @app.get("/v1/gpu/video/provider-status")
+    async def cloud_gpu_video_provider_status(request: Request):
+        authorize(request)
+        return await provider_status()
+
     @app.post("/v1/gpu/video/generate", status_code=202)
-    async def cloud_gpu_video_generate(body: CloudVideoRequest, request: Request):
+    async def cloud_gpu_video_generate(body: FalVideoRequest, request: Request):
         authorize(request)
         return await submit_video(body)
 
     @app.get("/v1/gpu/video/jobs/{video_id}")
-    async def cloud_gpu_video_status(video_id: str, request: Request, model: str = "agnes-video-2.5-flash"):
+    async def cloud_gpu_video_status(video_id: str, request: Request):
         authorize(request)
-        return await get_video_job(video_id, model)
+        return await get_video_job(video_id)
 
     @app.exception_handler(Exception)
     async def unexpected_error(_request: Request, exc: Exception):
