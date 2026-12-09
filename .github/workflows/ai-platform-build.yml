@@ -38,7 +38,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install CPU model test dependencies
-        run: pip install pytest numpy && pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - name: Test RIKSDO video model and sampler
+        run: pip install pytest numpy fastapi pydantic && pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Test RIKSDO video model and Wan2.2 adapter
         working-directory: ai-platform/video-model
         run: pytest -q tests
