@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import os
 import subprocess
+import urllib.error
+import urllib.request
 import threading
 import uuid
 from pathlib import Path
@@ -23,6 +25,8 @@ WAN22_CHECKPOINT_DIR = Path(os.getenv("WAN22_CHECKPOINT_DIR", "/models/Wan2.2-TI
 OUTPUT_DIR = Path(os.getenv("RIKSDO_VIDEO_OUTPUT_DIR", "/data/riksdo-video"))
 API_KEY = os.getenv("RIKSDO_VIDEO_WORKER_TOKEN", "")
 GENERATION_TIMEOUT_SECONDS = int(os.getenv("WAN22_GENERATION_TIMEOUT_SECONDS", "2700"))
+MAX_INPUT_IMAGE_BYTES = 20 * 1024 * 1024
+ALLOWED_IMAGE_HOSTS = {host.strip().lower() for host in os.getenv("WAN22_ALLOWED_IMAGE_HOSTS", "").split(",") if host.strip()}
 
 jobs: dict[str, dict[str, Any]] = {}
 jobs_lock = threading.Lock()
@@ -75,6 +79,7 @@ def build_generation_command(
     size: str = "1280*704",
     seed: int = -1,
     sample_steps: int | None = None,
+    image_file: Path | None = None,
 ) -> list[str]:
     if size not in {"1280*704", "704*1280"}:
         raise ValueError("size must be 1280*704 or 704*1280")
@@ -93,6 +98,8 @@ def build_generation_command(
         "--save_file", str(output_file),
         "--base_seed", str(seed),
     ]
+    if image_file is not None:
+        command.extend(["--image", str(image_file)])
     if sample_steps is not None:
         if not 1 <= sample_steps <= 100:
             raise ValueError("sample_steps must be between 1 and 100")
@@ -100,8 +107,42 @@ def build_generation_command(
     return command
 
 
-def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
+def download_input_image(image_url: str, destination: Path) -> Path:
+    from urllib.parse import urlparse
+
+    parsed = urlparse(image_url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host or parsed.username or parsed.password:
+        raise ValueError("Image input must be an HTTPS URL without embedded credentials")
+    if not ALLOWED_IMAGE_HOSTS or host not in ALLOWED_IMAGE_HOSTS:
+        raise ValueError("Image host is not allowlisted. Configure WAN22_ALLOWED_IMAGE_HOSTS with trusted storage hostnames.")
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
+    request = urllib.request.Request(image_url, headers={"User-Agent": "RIKSDO-Wan22-Worker/1.0"})
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        with opener.open(request, timeout=20) as response:
+            content_type = response.headers.get_content_type().lower()
+            if content_type not in {"image/jpeg", "image/png"}:
+                raise ValueError("Image input must be JPEG or PNG")
+            data = response.read(MAX_INPUT_IMAGE_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        raise ValueError(f"Image download failed with HTTP {exc.code}") from exc
+    if len(data) > MAX_INPUT_IMAGE_BYTES:
+        raise ValueError("Input image exceeds the 20 MiB limit")
+    if not data:
+        raise ValueError("Input image is empty")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(data)
+    return destination
+
+
+def _run_job(job_id: str, modality: str, prompt: str, input_url: str | None, options: dict[str, Any]) -> None:
     output_file = OUTPUT_DIR / f"{job_id}.mp4"
+    input_image = OUTPUT_DIR / f"{job_id}-input.jpg"
     try:
         with generation_lock:
             with jobs_lock:
@@ -123,7 +164,12 @@ def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
             sample_steps = options.get("sample_steps")
             if sample_steps is not None:
                 sample_steps = int(sample_steps)
-            command = build_generation_command(prompt, output_file, size, seed, sample_steps)
+            image_file = None
+            if modality == "image_to_video":
+                if not input_url:
+                    raise ValueError("image_to_video requires input_url")
+                image_file = download_input_image(input_url, input_image)
+            command = build_generation_command(prompt, output_file, size, seed, sample_steps, image_file)
             completed = subprocess.run(
                 command,
                 cwd=str(WAN22_REPO_DIR),
@@ -138,6 +184,8 @@ def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
             if not output_file.is_file() or output_file.stat().st_size == 0:
                 raise RuntimeError("Wan2.2 completed without producing the requested MP4 file")
 
+        if input_image.exists():
+            input_image.unlink()
         with jobs_lock:
             jobs[job_id].update({
                 "status": "completed",
@@ -149,6 +197,8 @@ def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
         with jobs_lock:
             jobs[job_id].update({"status": "failed", "error": "Generation exceeded the configured timeout"})
     except Exception as exc:
+        if input_image.exists():
+            input_image.unlink()
         with jobs_lock:
             jobs[job_id].update({"status": "failed", "error": str(exc)[:1200]})
 
@@ -175,8 +225,12 @@ def generate(
     authorization: str | None = Header(default=None),
 ):
     authorize(authorization)
-    if body.modality != "text_to_video":
-        raise HTTPException(status_code=400, detail="Wan2.2 adapter currently accepts text_to_video only")
+    if body.modality not in {"text_to_video", "image_to_video"}:
+        raise HTTPException(status_code=400, detail="Wan2.2 adapter accepts text_to_video and image_to_video")
+    if body.modality == "image_to_video" and not body.input_url:
+        raise HTTPException(status_code=422, detail="image_to_video requires input_url")
+    if body.modality == "text_to_video" and body.input_url:
+        raise HTTPException(status_code=422, detail="text_to_video does not accept input_url")
     if not wan22_paths_ready():
         raise HTTPException(
             status_code=503,
@@ -207,7 +261,7 @@ def generate(
             "status": "queued",
             "model": "Wan2.2-TI2V-5B",
         }
-    background_tasks.add_task(_run_job, job_id, body.prompt, options)
+    background_tasks.add_task(_run_job, job_id, body.modality, body.prompt, body.input_url, options)
     return dict(jobs[job_id])
 
 
