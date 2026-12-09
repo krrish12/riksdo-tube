@@ -88,6 +88,12 @@ interface RiksdoApi {
     @POST("api/v1/ai/media/{modality}")
     suspend fun generateAiMedia(@Path("modality") modality: String, @Body request: AiMediaTaskRequest): Map<String, Any>
 
+    @GET("api/v1/ai/media/{modality}/jobs/{jobId}")
+    suspend fun getAiMediaJobStatus(
+        @Path("modality") modality: String,
+        @Path("jobId") jobId: String
+    ): Map<String, Any>
+
     @POST("api/v1/ai/chat")
     suspend fun chat(@Body request: AiChatRequest): AiChatResponse
 
