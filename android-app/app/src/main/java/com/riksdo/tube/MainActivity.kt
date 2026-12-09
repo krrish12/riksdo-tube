@@ -364,12 +364,12 @@ private fun HomeScreen(
                 if (aiCapabilities == null) {
                     Text("Model availability could not be loaded.", color = Muted, fontSize = 12.sp)
                 } else {
-                    CapabilityRow("AI chat", aiCapabilities.chat.status)
-                    CapabilityRow("Image understanding", aiCapabilities.vision.status)
-                    CapabilityRow("Speech recognition", aiCapabilities.speech_to_text.status)
-                    CapabilityRow("Natural voice", aiCapabilities.text_to_speech.status)
-                    CapabilityRow("Text to video", aiCapabilities.text_to_video.status)
-                    CapabilityRow("Image to video", aiCapabilities.image_to_video.status)
+                    CapabilityRow("AI chat", aiCapabilities.chat.status, aiCapabilities.chat.health ?: "unknown")
+                    CapabilityRow("Image understanding", aiCapabilities.vision.status, aiCapabilities.vision.health ?: "unknown")
+                    CapabilityRow("Speech recognition", aiCapabilities.speech_to_text.status, aiCapabilities.speech_to_text.health ?: "unknown")
+                    CapabilityRow("Natural voice", aiCapabilities.text_to_speech.status, aiCapabilities.text_to_speech.health ?: "unknown")
+                    CapabilityRow("Text to video", aiCapabilities.text_to_video.status, aiCapabilities.text_to_video.health ?: "unknown")
+                    CapabilityRow("Image to video", aiCapabilities.image_to_video.status, aiCapabilities.image_to_video.health ?: "unknown")
                 }
             }
         }
@@ -417,7 +417,7 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun CapabilityRow(label: String, status: String) {
+private fun CapabilityRow(label: String, status: String, health: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -426,9 +426,9 @@ private fun CapabilityRow(label: String, status: String) {
         Text(label, color = Color.White, fontSize = 12.sp)
         val available = status.equals("available", ignoreCase = true)
         Text(
-            status.uppercase(),
-            color = if (available) Cyan else Color(0xFFFFB86B),
-            fontSize = 10.sp,
+            if (available) "CONFIGURED · ${health.uppercase()}" else "UNAVAILABLE",
+            color = if (available && health == "healthy") Cyan else Color(0xFFFFB86B),
+            fontSize = 9.sp,
             fontWeight = FontWeight.Bold
         )
     }
