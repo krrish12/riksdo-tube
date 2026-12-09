@@ -111,14 +111,14 @@ class AiPlatformClientTest {
             .andExpect(method(POST))
             .andExpect(header("Authorization", "Bearer test-secret"))
             .andExpect(content().json("""
-                {"prompt":"Cinematic ocean sunrise","model":"agnes-video-2.5-flash","seconds":5,"aspect_ratio":"16:9"}
+                {"prompt":"Cinematic ocean sunrise","duration":5,"resolution":"720p","aspect_ratio":"16:9","cost_acknowledged":true}
                 """))
             .andRespond(withSuccess("""
                 {"job_id":"agnes-job-1","status":"queued","provider":"agnes"}
                 """, MediaType.APPLICATION_JSON));
 
         var result = client.generateCloudVideo(new CloudVideoRequest(
-            "Cinematic ocean sunrise", "agnes-video-2.5-flash", 5, "16:9", null));
+            "Cinematic ocean sunrise", 5, "720p", "16:9", true));
 
         assertEquals("agnes-job-1", result.get("job_id"));
         server.verify();
@@ -131,14 +131,14 @@ class AiPlatformClientTest {
         AiPlatformClient client = new AiPlatformClient(
             builder, "http://localhost:8090", "Qwen/Qwen3-0.6B", "test-secret");
 
-        server.expect(requestTo("http://localhost:8090/v1/gpu/video/jobs/agnes-job-1?model=agnes-video-2.5-flash"))
+        server.expect(requestTo("http://localhost:8090/v1/gpu/video/jobs/agnes-job-1"))
             .andExpect(method(GET))
             .andExpect(header("Authorization", "Bearer test-secret"))
             .andRespond(withSuccess("""
                 {"job_id":"agnes-job-1","status":"completed","video_url":"https://cdn.example/video.mp4"}
                 """, MediaType.APPLICATION_JSON));
 
-        var result = client.cloudVideoJobStatus("agnes-job-1", "agnes-video-2.5-flash");
+        var result = client.cloudVideoJobStatus("agnes-job-1");
 
         assertEquals("completed", result.get("status"));
         server.verify();
