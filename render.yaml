@@ -56,8 +56,6 @@ services:
         generateValue: true
       - key: RIKSDO_CHAT_ENABLED
         value: "false"
-      - key: RIKSDO_HF_VIDEO_ENABLED
-        value: "true"
 
 databases:
   - name: riksdo-tube-db
