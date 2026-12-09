@@ -48,7 +48,7 @@ The gateway forwards the task to the configured worker. It does not synthesize f
 - Worker URLs are operator-controlled environment variables, never user-supplied URLs.
 - Worker requests use modality-specific timeouts so diffusion jobs are not cut off by the short chat default. Defaults: vision 120s, speech recognition 300s, text-to-speech 180s, text-to-video 900s, and image-to-video 900s.
 - Override any modality with RIKSDO_{MODALITY}_WORKER_TIMEOUT_SECONDS (for example, RIKSDO_TEXT_TO_VIDEO_WORKER_TIMEOUT_SECONDS=1200). RIKSDO_WORKER_TIMEOUT_SECONDS remains the fallback for unknown/future modalities; values are clamped to at least one second.
-- These are synchronous request timeouts, not a background job queue. For production video generation, workers should return promptly with a task ID and provide a separate status/result API; the current gateway does not yet implement that lifecycle.
+- The built-in LTX-2.3 adapter runs generation as a background task and exposes status through GET /v1/media/text_to_video/jobs/{job_id}. Job state is held in process memory: a restart or multi-instance routing can lose status, so this adapter is a demo integration rather than a durable production queue. The public Space owns temporary output hosting; copy important results to durable storage before relying on them.
 - Do not expose the model service publicly without TLS, secret management, quotas, and request-size controls.
 - Store generated media in durable object storage or a persistent volume; do not assume a free ephemeral host preserves generated files.
 
