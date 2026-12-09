@@ -33,22 +33,30 @@ Text jobs render a 15-second, 640x360 H.264 MP4 from three animated storyboard c
 
 ## Optional RIKSDO AI gateway
 
-The Python model service lives in `../ai-platform` and exposes an OpenAI-compatible chat endpoint. The Spring Boot proxy is disabled by default. Enable it only when the AI service is running on a private network:
+The Python AI gateway lives in `../ai-platform`. The Spring Boot proxy is disabled by default. To enable the authenticated Android AI routes, configure:
 
 - `RIKSDO_AI_ENABLED=true`
-- `RIKSDO_AI_BASE_URL=http://<private-ai-host>:8090`
-- `RIKSDO_AI_MODEL=Qwen/Qwen3-0.6B`
+- `RIKSDO_AI_BASE_URL=https://<your-private-ai-platform-host>`
+- `RIKSDO_AI_API_KEY=<same-secret-as-RIKSDO_AI_API_KEY-on-the-AI-platform>`
 
-Then call:
+For cloud video generation, also configure `AGNES_API_KEY` **only on the AI-platform host**. Never put the Agnes key in Android, this repository, or the Spring backend environment. The Spring backend sends its private `RIKSDO_AI_API_KEY` to the AI platform; the AI platform uses its server-side `AGNES_API_KEY` when calling Agnes.
+
+Android submits to the authenticated Spring routes:
 
 ```http
-POST /api/v1/ai/chat
+POST /api/v1/ai/gpu/video/generate
 Content-Type: application/json
 
-{"message":"Explain Spring Boot dependency injection."}
+{"prompt":"A cinematic aerial shot over a tropical island at sunrise","model":"agnes-video-2.5-flash","seconds":5,"aspect_ratio":"16:9"}
 ```
 
-The gateway does not expose the model-server port or any model credentials to Android. The first version has no end-user authentication, rate limiting or quota enforcement. Keep it disabled on a public deployment until those controls are added.
+Poll the returned `job_id`:
+
+```http
+GET /api/v1/ai/gpu/video/jobs/{videoId}?model=agnes-video-2.5-flash
+```
+
+The completed response includes a provider-hosted `video_url`; RIKSDO proxies job submission and status but does not store the MP4. Agnes free access is a limited-time promotion/quota, not a permanent unlimited free GPU. The backend does not itself provide GPU hardware. Keep provider credentials server-side and apply account-level quotas/rate limits before opening generation to a large public audience.
 
 ## Configuration
 
@@ -58,6 +66,7 @@ The gateway does not expose the model-server port or any model credentials to An
 - `RIKSDO_AI_ENABLED` — optional AI gateway toggle (default `false`)
 - `RIKSDO_AI_BASE_URL` — private AI service URL (default `http://localhost:8090`)
 - `RIKSDO_AI_MODEL` — chat model ID (default `Qwen/Qwen3-0.6B`)
+- `RIKSDO_AI_API_KEY` — private bearer secret shared only between Spring Boot and the AI platform
 
 Flyway owns schema changes. Hibernate uses `ddl-auto: validate`; the AI gateway introduces no schema change. Back up the database before future migrations.
 
