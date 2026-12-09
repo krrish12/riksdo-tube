@@ -51,6 +51,15 @@ public class AiChatController {
         return aiPlatform.capabilities();
     }
 
+    @GetMapping("/media/{modality}/jobs/{jobId}")
+    public Map<String, Object> mediaJobStatus(
+            @PathVariable String modality,
+            @PathVariable String jobId,
+            HttpServletRequest http) {
+        AuthenticatedUser.require(http);
+        return aiPlatform.mediaJobStatus(modality, jobId);
+    }
+
     @PostMapping("/media/{modality}")
     public Map<String, Object> generateMedia(
             @PathVariable String modality,
