@@ -44,6 +44,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
     app = FastAPI(title="RIKSDO AI Platform", version="0.2.0", description="Modular self-hosted AI gateway for chat and independently hosted multimodal model workers.")
     app.state.engine = engine or QwenChatEngine(MODEL_ID)
     app.state.api_key = api_key if api_key is not None else os.getenv("RIKSDO_AI_API_KEY", "")
+    app.state.chat_enabled = os.getenv("RIKSDO_CHAT_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
     app.state.hf_video_jobs = {}
 
     def authorize(request: Request) -> None:
@@ -66,7 +67,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
 
     @app.get("/capabilities")
     async def capabilities(request: Request):
-        payload = all_capabilities(bool(request.app.state.api_key))
+        payload = all_capabilities(bool(request.app.state.api_key) and request.app.state.chat_enabled)
         async with httpx.AsyncClient(timeout=min(WORKER_TIMEOUT_SECONDS, 3.0)) as client:
             async def probe(modality: str):
                 config = WORKERS[modality]
@@ -90,6 +91,8 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
     @app.post("/v1/chat/completions")
     async def chat(body: ChatCompletionRequest, request: Request):
         authorize(request)
+        if not request.app.state.chat_enabled:
+            raise HTTPException(status_code=503, detail="Chat inference is disabled on this lightweight video gateway")
         active = request.app.state.engine
         if body.model not in (active.model_id, "riksdo-chat"):
             raise HTTPException(status_code=400, detail=f"Unsupported model. Use {active.model_id}.")
