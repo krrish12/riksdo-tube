@@ -101,6 +101,43 @@ public class AiPlatformClient {
         }
     }
 
+    public Map<String, Object> generateCloudVideo(CloudVideoRequest request) {
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("prompt", request.prompt());
+        payload.put("model", request.model());
+        payload.put("seconds", request.seconds());
+        payload.put("aspect_ratio", request.aspect_ratio());
+        if (request.image_url() != null && !request.image_url().isBlank()) {
+            payload.put("image_url", request.image_url());
+        }
+        return post("/v1/gpu/video/generate", payload, "Cloud video provider");
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> cloudVideoJobStatus(String videoId, String model) {
+        if (videoId == null || !videoId.matches("[A-Za-z0-9_-]{1,200}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid cloud video job ID");
+        }
+        if (!List.of("agnes-video-2.5-flash", "agnes-video-2.5").contains(model)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported cloud video model");
+        }
+        ensureConfigured();
+        try {
+            Map<String, Object> result = client.get()
+                .uri(uriBuilder -> uriBuilder.path("/v1/gpu/video/jobs/{videoId}")
+                    .queryParam("model", model).build(videoId))
+                .headers(headers -> headers.setBearerAuth(apiKey))
+                .retrieve()
+                .body(Map.class);
+            if (result == null) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned no cloud video status");
+            }
+            return result;
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Cloud video status is unavailable", exception);
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> post(String path, Map<String, Object> payload, String serviceName) {
         ensureConfigured();
