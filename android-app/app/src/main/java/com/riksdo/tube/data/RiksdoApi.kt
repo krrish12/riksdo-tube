@@ -92,7 +92,7 @@ interface RiksdoApi {
     @GET("api/v1/ai/capabilities")
     suspend fun getAiCapabilities(): AiCapabilitiesResponse
 
-    @POST("api/v1/ai/gpu/video/generate")
+    @GET("api/v1/ai/gpu/video/provider-status")\n    suspend fun getCloudVideoProviderStatus(): Map<String, Any>\n\n    @POST("api/v1/ai/gpu/video/generate")
     suspend fun generateCloudVideo(@Body request: CloudVideoRequest): Map<String, Any>
 
     @GET("api/v1/ai/gpu/video/jobs/{videoId}")
