@@ -52,3 +52,34 @@ def test_checkpoint_readiness_requires_weight_file(tmp_path, monkeypatch):
     assert not wan22.checkpoint_weights_ready()
     (tmp_path / "diffusion_model.safetensors").write_bytes(b"weights")
     assert wan22.checkpoint_weights_ready()
+
+
+def test_image_to_video_command_includes_local_image(tmp_path):
+    image = tmp_path / "input.jpg"
+    command = wan22.build_generation_command(
+        "Animate the scene with a slow cinematic camera push",
+        tmp_path / "scene.mp4",
+        image_file=image,
+    )
+    assert "--image" in command
+    assert command[command.index("--image") + 1] == str(image)
+
+
+def test_image_download_rejects_untrusted_host(tmp_path, monkeypatch):
+    monkeypatch.setattr(wan22, "ALLOWED_IMAGE_HOSTS", {"trusted.example"})
+    try:
+        wan22.download_input_image("https://attacker.example/image.jpg", tmp_path / "input.jpg")
+    except ValueError as exc:
+        assert "not allowlisted" in str(exc)
+    else:
+        raise AssertionError("untrusted image host must be rejected")
+
+
+def test_image_download_requires_https(tmp_path, monkeypatch):
+    monkeypatch.setattr(wan22, "ALLOWED_IMAGE_HOSTS", {"trusted.example"})
+    try:
+        wan22.download_input_image("http://trusted.example/image.jpg", tmp_path / "input.jpg")
+    except ValueError as exc:
+        assert "HTTPS" in str(exc)
+    else:
+        raise AssertionError("non-HTTPS image URL must be rejected")
