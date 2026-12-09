@@ -143,6 +143,12 @@ def download_input_image(image_url: str, destination: Path) -> Path:
 
 
 def validate_duration_seconds(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError("duration_seconds must be an integer from 5 to 60 in 5-second increments")
+    if isinstance(value, float) and not value.is_integer():
+        raise ValueError("duration_seconds must be a whole number of seconds")
+    if isinstance(value, str) and not value.strip().isdigit():
+        raise ValueError("duration_seconds must be a whole number of seconds")
     try:
         duration = int(value)
     except (TypeError, ValueError) as exc:
@@ -338,7 +344,8 @@ def job_status(job_id: str, authorization: str | None = Header(default=None)):
 
 
 @app.get("/outputs/{filename}")
-def output_file(filename: str):
+def output_file(filename: str, authorization: str | None = Header(default=None)):
+    authorize(authorization)
     if not filename.endswith(".mp4") or Path(filename).name != filename:
         raise HTTPException(status_code=400, detail="Invalid output name")
     path = OUTPUT_DIR / filename
