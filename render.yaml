@@ -30,6 +30,31 @@ services:
           property: password
       - key: RIKSDO_RENDERER_TOKEN
         sync: false
+      - key: RIKSDO_AI_ENABLED
+        value: "true"
+      - key: RIKSDO_AI_BASE_URL
+        value: http://riksdo-ai-platform:10000
+      - key: RIKSDO_AI_API_KEY
+        fromService:
+          name: riksdo-ai-platform
+          type: web
+          envVarKey: RIKSDO_AI_API_KEY
+
+  - type: web
+    name: riksdo-ai-platform
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./ai-platform/Dockerfile.proxy
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: RIKSDO_AI_API_KEY
+        generateValue: true
+      - key: RIKSDO_CHAT_ENABLED
+        value: "false"
+      - key: RIKSDO_HF_VIDEO_ENABLED
+        value: "true"
 
 databases:
   - name: riksdo-tube-db
