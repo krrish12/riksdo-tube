@@ -31,3 +31,19 @@ def test_guided_sampler_returns_valid_video_tensor():
                         frames=2, size=16, guidance_scale=1.5, device="cpu")
     assert clip.shape == (1, 3, 2, 16, 16)
     assert torch.isfinite(clip).all()
+
+
+def test_diffusion_loss_is_reproducible_with_seeded_generator():
+    from model import diffusion_schedule
+    from train import diffusion_loss
+
+    model = RiksdoVideoDiffusion(width=32, cond_dim=64)
+    clean = torch.randn(2, 3, 2, 16, 16)
+    _, _, alpha_bar = diffusion_schedule(8, torch.device("cpu"))
+    first = diffusion_loss(model, clean, ["a moving car", "a quiet lake"],
+                          alpha_bar, 8, torch.device("cpu"),
+                          torch.Generator().manual_seed(1234))
+    second = diffusion_loss(model, clean, ["a moving car", "a quiet lake"],
+                            alpha_bar, 8, torch.device("cpu"),
+                            torch.Generator().manual_seed(1234))
+    assert torch.allclose(first, second)
