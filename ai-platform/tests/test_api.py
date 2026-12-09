@@ -258,126 +258,37 @@ def test_capability_probe_reports_gpu_worker_not_ready(monkeypatch):
     assert payload["text_to_video"]["health"] == "not_ready"
 
 
+
 def test_cloud_gpu_video_requires_riksdo_authentication():
-    response = client.post("/v1/gpu/video/generate", json={"prompt": "A cinematic ocean sunrise"})
-    assert response.status_code == 401
+    assert client.get("/v1/gpu/video/provider-status").status_code == 401
+    assert client.post("/v1/gpu/video/generate", json={"prompt": "A cinematic ocean sunrise", "cost_acknowledged": True}).status_code == 401
 
 
-def test_cloud_gpu_video_requires_provider_key(monkeypatch):
-    monkeypatch.delenv("AGNES_API_KEY", raising=False)
-    response = client.post("/v1/gpu/video/generate", headers=AUTH, json={"prompt": "A cinematic ocean sunrise"})
+def test_fal_provider_status_reports_missing_key(monkeypatch):
+    monkeypatch.delenv("FAL_KEY", raising=False)
+    response = client.get("/v1/gpu/video/provider-status", headers=AUTH)
+    assert response.status_code == 200
+    assert response.json()["configured"] is False
+
+
+def test_fal_generation_requires_key(monkeypatch):
+    monkeypatch.delenv("FAL_KEY", raising=False)
+    response = client.post("/v1/gpu/video/generate", headers=AUTH,
+                           json={"prompt": "A cinematic ocean sunrise", "cost_acknowledged": True})
     assert response.status_code == 503
-    assert "AGNES_API_KEY" in response.json()["detail"]
+    assert "FAL_KEY" in response.json()["detail"]
 
 
-def test_cloud_gpu_video_rejects_invalid_model():
-    response = client.post("/v1/gpu/video/generate", headers=AUTH, json={"prompt": "A cinematic ocean sunrise", "model": "unknown"})
-    assert response.status_code == 422
-
-
-def test_cloud_gpu_video_rejects_non_https_image():
-    response = client.post("/v1/gpu/video/generate", headers=AUTH, json={"prompt": "Animate this scene", "image_url": "http://example.com/image.jpg"})
-    assert response.status_code == 422
-
-
-def test_cloud_gpu_video_submission_normalizes_provider_job(monkeypatch):
-    import asyncio
-    from app.agnes_video import CloudVideoRequest, submit_video
-
-    monkeypatch.setenv("AGNES_API_KEY", "provider-secret")
-    observed = {}
-
-    class FakeResponse:
-        def raise_for_status(self):
-            return None
-        def json(self):
-            return {"video_id": "vid_123", "model": "agnes-video-2.5-flash", "status": "queued", "progress": 0}
-
-    class FakeAsyncClient:
-        def __init__(self, timeout):
-            observed["timeout"] = timeout
-        async def __aenter__(self):
-            return self
-        async def __aexit__(self, *args):
-            return False
-        async def post(self, url, json, headers):
-            observed["url"] = url
-            observed["payload"] = json
-            observed["authorization"] = headers["Authorization"]
-            return FakeResponse()
-
-    monkeypatch.setattr("app.agnes_video.httpx.AsyncClient", FakeAsyncClient)
-    result = asyncio.run(submit_video(CloudVideoRequest(prompt="A cinematic ocean sunrise")))
-    assert result["job_id"] == "vid_123"
-    assert result["status"] == "queued"
-    assert observed["payload"]["model"] == "agnes-video-2.5-flash"
-    assert observed["payload"]["size"] == "720P"
-    assert observed["authorization"] == "Bearer provider-secret"
-
-
-def test_cloud_gpu_video_status_normalizes_completed_url(monkeypatch):
-    import asyncio
-    from app.agnes_video import get_video_job
-
-    monkeypatch.setenv("AGNES_API_KEY", "provider-secret")
-
-    class FakeResponse:
-        def raise_for_status(self):
-            return None
-        def json(self):
-            return {"video_id": "vid_123", "status": "completed", "progress": 100, "url": "https://cdn.example/video.mp4"}
-
-    class FakeAsyncClient:
-        def __init__(self, timeout):
-            pass
-        async def __aenter__(self):
-            return self
-        async def __aexit__(self, *args):
-            return False
-        async def get(self, url, params, headers):
-            assert params["video_id"] == "vid_123"
-            assert params["model_name"] == "agnes-video-2.5-flash"
-            return FakeResponse()
-
-    monkeypatch.setattr("app.agnes_video.httpx.AsyncClient", FakeAsyncClient)
-    result = asyncio.run(get_video_job("vid_123"))
-    assert result["status"] == "completed"
-    assert result["video_url"] == "https://cdn.example/video.mp4"
-
-
-def test_cloud_gpu_video_rejects_invalid_job_id():
-    response = client.get("/v1/gpu/video/jobs/bad.id", headers=AUTH)
+def test_fal_generation_requires_explicit_cost_acknowledgement(monkeypatch):
+    monkeypatch.setenv("FAL_KEY", "test-fal-key")
+    response = client.post("/v1/gpu/video/generate", headers=AUTH,
+                           json={"prompt": "A cinematic ocean sunrise"})
     assert response.status_code == 400
+    assert "cost acknowledgement" in response.json()["detail"]
 
 
-def test_agnes_provider_503_preserves_safe_diagnostic_detail(monkeypatch):
-    import asyncio
-    import httpx
-    from fastapi import HTTPException
-    from app.agnes_video import CloudVideoRequest, submit_video
-
-    monkeypatch.setenv("AGNES_API_KEY", "provider-secret")
-
-    class FakeResponse:
-        status_code = 503
-        text = '{"error":"generation queue temporarily unavailable"}'
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs):
-            pass
-        async def __aenter__(self):
-            return self
-        async def __aexit__(self, *args):
-            return False
-        async def post(self, *args, **kwargs):
-            request = httpx.Request("POST", "https://apihub.agnes-ai.com/v1/videos")
-            response = httpx.Response(503, request=request, text=FakeResponse.text)
-            raise httpx.HTTPStatusError("provider unavailable", request=request, response=response)
-
-    monkeypatch.setattr("app.agnes_video.httpx.AsyncClient", FakeAsyncClient)
-    try:
-        asyncio.run(submit_video(CloudVideoRequest(prompt="A cinematic ocean sunrise")))
-        assert False, "Expected provider failure"
-    except HTTPException as exc:
-        assert exc.status_code == 503
-        assert "generation queue temporarily unavailable" in exc.detail
+def test_fal_video_request_validates_model_options():
+    from app.fal_video import FalVideoRequest
+    import pytest
+    with pytest.raises(ValueError):
+        FalVideoRequest(prompt="A cinematic ocean sunrise", resolution="4k")
