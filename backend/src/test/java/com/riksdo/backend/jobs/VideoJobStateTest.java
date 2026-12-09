@@ -12,6 +12,7 @@ class VideoJobStateTest {
 
         assertEquals(VideoJobStatus.QUEUED, job.getStatus());
         assertEquals(15, job.getDurationSeconds());
+        assertEquals(15, job.getDurationSeconds());
         job.markProcessing();
         assertEquals(VideoJobStatus.PROCESSING, job.getStatus());
 
@@ -34,7 +35,7 @@ class VideoJobStateTest {
 
     @Test
     void completedJobCannotBeClaimedAgain() {
-        VideoJob job = new VideoJob("A test story", "English", "TEXT", null);
+        VideoJob job = new VideoJob("A test story", "English", "TEXT", null, 15);
         job.markProcessing();
         job.markCompleted("/video.mp4");
 
@@ -43,7 +44,7 @@ class VideoJobStateTest {
 
     @Test
     void queuedJobCannotBeCompletedWithoutProcessing() {
-        VideoJob job = new VideoJob("A test story", "English", "TEXT", null);
+        VideoJob job = new VideoJob("A test story", "English", "TEXT", null, 15);
 
         assertThrows(IllegalStateException.class, () -> job.markCompleted("/video.mp4"));
     }
