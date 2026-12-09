@@ -80,8 +80,11 @@ def generate(body: GenerateRequest, authorization: str | None = Header(default=N
         with lock:
             jobs[job_id]["status"] = "processing"
         active = load_model()
+        guidance_scale = float(body.options.get("guidance_scale", 1.5))
+        if not 0.0 <= guidance_scale <= 5.0:
+            raise ValueError("guidance_scale must be between 0 and 5")
         clip = sample_video(active, body.prompt, steps=MODEL_STEPS,
-                            frames=8, size=64, device=DEVICE)[0]
+                            frames=8, size=64, guidance_scale=guidance_scale, device=DEVICE)[0]
         frames = ((clip.permute(1, 2, 3, 0).numpy() + 1) * 127.5).clip(0, 255).astype("uint8")
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         output = OUTPUT_DIR / f"{job_id}.mp4"
