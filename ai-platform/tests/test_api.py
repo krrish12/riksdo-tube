@@ -127,6 +127,38 @@ def test_worker_timeout_can_be_overridden_per_modality(monkeypatch):
     assert worker_timeout_seconds("text_to_video") == 1
 
 
+
+def test_media_task_uses_modality_specific_timeout(monkeypatch):
+    observed = {}
+
+    class WorkerResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return {"job_id": "video_123", "status": "queued"}
+
+    class FakeAsyncClient:
+        def __init__(self, timeout):
+            observed["timeout"] = timeout
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def post(self, *args, **kwargs):
+            return WorkerResponse()
+
+    monkeypatch.setenv("RIKSDO_VIDEO_WORKER_URL", "http://video-worker:8080")
+    monkeypatch.setenv("RIKSDO_TEXT_TO_VIDEO_WORKER_TIMEOUT_SECONDS", "777")
+    monkeypatch.setattr("app.main.httpx.AsyncClient", FakeAsyncClient)
+    response = client.post(
+        "/v1/media/text_to_video",
+        headers=AUTH,
+        json={"prompt": "A cinematic mountain sunrise"},
+    )
+    assert response.status_code == 200
+    assert observed["timeout"] == 777
+
+
 def test_media_job_status_forwards_to_worker(monkeypatch):
     class WorkerResponse:
         def raise_for_status(self):
