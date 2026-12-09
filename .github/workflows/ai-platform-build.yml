@@ -29,3 +29,16 @@ jobs:
         run: pytest -q
       - name: Build lightweight hosted-video gateway image
         run: docker build -f Dockerfile.proxy ..
+
+  video-model-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model test dependencies
+        run: pip install torch pytest
+      - name: Test RIKSDO video model and sampler
+        working-directory: ai-platform/video-model
+        run: pytest -q tests
