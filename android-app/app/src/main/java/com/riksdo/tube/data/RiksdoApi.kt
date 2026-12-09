@@ -14,7 +14,8 @@ data class CreateVideoJobRequest(
     val prompt: String,
     val language: String,
     val sourceType: String,
-    val imageUrl: String? = null
+    val imageUrl: String? = null,
+    val durationSeconds: Int = 15
 )
 
 data class VideoJobResponse(
@@ -24,6 +25,7 @@ data class VideoJobResponse(
     val language: String,
     val sourceType: String,
     val createdAt: String,
+    val durationSeconds: Int = 15,
     val videoUrl: String? = null,
     val errorMessage: String? = null
 )
