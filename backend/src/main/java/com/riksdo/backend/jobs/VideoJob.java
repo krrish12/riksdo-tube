@@ -11,7 +11,8 @@ public class VideoJob {
     @Column(nullable = false, length = 4000) private String prompt;
     @Column(nullable = false, length = 40) private String language;
     @Column(nullable = false, length = 20) private String sourceType;
-    @Column(length = 2048) private String imageUrl;\n    @Column(nullable = false) private int durationSeconds;
+    @Column(length = 2048) private String imageUrl;
+    @Column(nullable = false) private int durationSeconds;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20) private VideoJobStatus status;
     @Column(nullable = false) private Instant createdAt;
@@ -25,7 +26,8 @@ public class VideoJob {
         this.prompt = prompt;
         this.language = language;
         this.sourceType = sourceType;
-        this.imageUrl = imageUrl;\n        this.durationSeconds = durationSeconds;
+        this.imageUrl = imageUrl;
+        this.durationSeconds = durationSeconds;
         this.status = VideoJobStatus.QUEUED;
         this.createdAt = Instant.now();
     }
@@ -70,7 +72,8 @@ public class VideoJob {
     public String getPrompt() { return prompt; }
     public String getLanguage() { return language; }
     public String getSourceType() { return sourceType; }
-    public String getImageUrl() { return imageUrl; }\n    public int getDurationSeconds() { return durationSeconds; }
+    public String getImageUrl() { return imageUrl; }
+    public int getDurationSeconds() { return durationSeconds; }
     public VideoJobStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
     public String getVideoUrl() { return videoUrl; }
