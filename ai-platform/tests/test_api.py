@@ -256,3 +256,95 @@ def test_capability_probe_reports_gpu_worker_not_ready(monkeypatch):
     monkeypatch.setattr("app.main.httpx.AsyncClient", FakeAsyncClient)
     payload = client.get("/capabilities").json()
     assert payload["text_to_video"]["health"] == "not_ready"
+
+
+def test_cloud_gpu_video_requires_riksdo_authentication():
+    response = client.post("/v1/gpu/video/generate", json={"prompt": "A cinematic ocean sunrise"})
+    assert response.status_code == 401
+
+
+def test_cloud_gpu_video_requires_provider_key(monkeypatch):
+    monkeypatch.delenv("AGNES_API_KEY", raising=False)
+    response = client.post("/v1/gpu/video/generate", headers=AUTH, json={"prompt": "A cinematic ocean sunrise"})
+    assert response.status_code == 503
+    assert "AGNES_API_KEY" in response.json()["detail"]
+
+
+def test_cloud_gpu_video_rejects_invalid_model():
+    response = client.post("/v1/gpu/video/generate", headers=AUTH, json={"prompt": "A cinematic ocean sunrise", "model": "unknown"})
+    assert response.status_code == 422
+
+
+def test_cloud_gpu_video_rejects_non_https_image():
+    response = client.post("/v1/gpu/video/generate", headers=AUTH, json={"prompt": "Animate this scene", "image_url": "http://example.com/image.jpg"})
+    assert response.status_code == 422
+
+
+def test_cloud_gpu_video_submission_normalizes_provider_job(monkeypatch):
+    import asyncio
+    from app.agnes_video import CloudVideoRequest, submit_video
+
+    monkeypatch.setenv("AGNES_API_KEY", "provider-secret")
+    observed = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return {"video_id": "vid_123", "model": "agnes-video-2.5-flash", "status": "queued", "progress": 0}
+
+    class FakeAsyncClient:
+        def __init__(self, timeout):
+            observed["timeout"] = timeout
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def post(self, url, json, headers):
+            observed["url"] = url
+            observed["payload"] = json
+            observed["authorization"] = headers["Authorization"]
+            return FakeResponse()
+
+    monkeypatch.setattr("app.agnes_video.httpx.AsyncClient", FakeAsyncClient)
+    result = asyncio.run(submit_video(CloudVideoRequest(prompt="A cinematic ocean sunrise")))
+    assert result["job_id"] == "vid_123"
+    assert result["status"] == "queued"
+    assert observed["payload"]["model"] == "agnes-video-2.5-flash"
+    assert observed["payload"]["size"] == "720P"
+    assert observed["authorization"] == "Bearer provider-secret"
+
+
+def test_cloud_gpu_video_status_normalizes_completed_url(monkeypatch):
+    import asyncio
+    from app.agnes_video import get_video_job
+
+    monkeypatch.setenv("AGNES_API_KEY", "provider-secret")
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return {"video_id": "vid_123", "status": "completed", "progress": 100, "url": "https://cdn.example/video.mp4"}
+
+    class FakeAsyncClient:
+        def __init__(self, timeout):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def get(self, url, params, headers):
+            assert params["video_id"] == "vid_123"
+            assert params["model_name"] == "agnes-video-2.5-flash"
+            return FakeResponse()
+
+    monkeypatch.setattr("app.agnes_video.httpx.AsyncClient", FakeAsyncClient)
+    result = asyncio.run(get_video_job("vid_123"))
+    assert result["status"] == "completed"
+    assert result["video_url"] == "https://cdn.example/video.mp4"
+
+
+def test_cloud_gpu_video_rejects_invalid_job_id():
+    response = client.get("/v1/gpu/video/jobs/bad.id", headers=AUTH)
+    assert response.status_code == 400
