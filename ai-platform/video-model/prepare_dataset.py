@@ -24,7 +24,7 @@ import torch.nn.functional as F
 SUPPORTED = {".mp4", ".mov", ".mkv", ".avi", ".webm"}
 
 
-def convert_one(video_path: Path, caption: str, destination: Path, frames: int, size: int):
+def convert_one(video_path: Path, caption: str, destination: Path, stem: str, frames: int, size: int):
     reader = imageio.get_reader(str(video_path))
     try:
         count = reader.count_frames()
@@ -43,8 +43,8 @@ def convert_one(video_path: Path, caption: str, destination: Path, frames: int, 
     clip = torch.stack(selected).permute(0, 3, 1, 2).float() / 127.5 - 1.0
     clip = F.interpolate(clip, size=(size, size), mode="bilinear", align_corners=False)
     destination.mkdir(parents=True, exist_ok=True)
-    torch.save(clip.permute(1, 0, 2, 3).contiguous(), destination / f"{video_path.stem}.pt")
-    (destination / f"{video_path.stem}.txt").write_text(caption.strip(), encoding="utf-8")
+    torch.save(clip.permute(1, 0, 2, 3).contiguous(), destination / f"{stem}.pt")
+    (destination / f"{stem}.txt").write_text(caption.strip(), encoding="utf-8")
 
 
 def main():
@@ -86,8 +86,9 @@ def main():
         digest = hashlib.sha256(str(path.resolve()).encode()).hexdigest()[:10]
         valid.append((path, caption, rights, row.get("source", "").strip(), digest))
 
-    if len(valid) < 2:
-        parser.error("Need at least 2 valid, captioned, rights-documented videos")
+    minimum = 3 if args.val_ratio else 2
+    if len(valid) < minimum:
+        parser.error(f"Need at least {minimum} valid videos for this train/validation split")
 
     random.Random(args.seed).shuffle(valid)
     val_count = max(1, round(len(valid) * args.val_ratio)) if args.val_ratio else 0
@@ -95,16 +96,10 @@ def main():
     records = []
     for split, items in (("train", training), ("validation", validation)):
         for path, caption, rights, source, digest in items:
-            # Hash avoids collisions when two source folders contain the same filename.
             safe_stem = f"{path.stem[:48]}-{digest}"
             target = args.output / split
             try:
-                convert_one(path, caption, target, args.frames, args.size)
-                old_pt = target / f"{path.stem}.pt"
-                old_txt = target / f"{path.stem}.txt"
-                new_pt, new_txt = target / f"{safe_stem}.pt", target / f"{safe_stem}.txt"
-                old_pt.replace(new_pt)
-                old_txt.replace(new_txt)
+                convert_one(path, caption, target, safe_stem, args.frames, args.size)
                 records.append({"split": split, "file": safe_stem, "rights": rights, "source": source})
                 print(f"OK {split}: {path.name}")
             except Exception as exc:
