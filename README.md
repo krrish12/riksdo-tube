@@ -15,13 +15,13 @@ RIKSDO TUBE is an Android-first video creation app with a Kotlin/Jetpack Compose
 - **RIKSDO AI foundation (this branch):** separate Python/FastAPI model-serving service for local Qwen3-0.6B chat inference, OpenAI-compatible API, health/model/capability endpoints, tests, and an optional Spring Boot gateway.
 - The Qwen weights are not committed; they are downloaded from the upstream model repository at runtime and cached locally.
 
-**Important:** The existing FFmpeg renderer creates deterministic storyboard compositions, not original generative-AI footage. The Android app labels this as a basic storyboard mode. A separate real text-to-video path now calls Lightricks LTX-2.3 Distilled on Hugging Face ZeroGPU; it generates short diffusion-model footage, not storyboard cards. This is a shared public demo with a very small free quota, possible queue/sleep failures, temporary output hosting, and no production SLA. Prompts are sent to Hugging Face. Vision, speech recognition and natural speech generation remain unavailable. The capability API reports their status separately.
+**Important:** The existing FFmpeg renderer creates deterministic storyboard compositions, not original generative-AI footage. The Android app labels this as a basic storyboard mode. No external hosted text-to-video provider is used. Text-to-video remains unavailable until a RIKSDO-controlled model worker is deployed and verified. Vision, speech recognition and natural speech generation also remain unavailable until their RIKSDO-owned workers are connected.
 
 ## Architecture
 
 - `android-app/` — Android application (Kotlin, Jetpack Compose)
 - `backend/` — Spring Boot API, PostgreSQL persistence, Flyway migrations, FFmpeg renderer, optional AI gateway
-- `ai-platform/` — FastAPI model gateway, real LTX-2.3 ZeroGPU adapter, API tests, full GPU image and lightweight CPU proxy image
+- `ai-platform/` — FastAPI model gateway, self-hosted worker contract, API tests, full model image and lightweight CPU gateway image
 - `local-renderer/` — optional external ComfyUI agent for a separately hosted GPU computer
 - `.github/workflows/` — Android, backend and AI platform CI workflows
 
@@ -36,9 +36,9 @@ The first chat model is `Qwen/Qwen3-0.6B`, listed under Apache 2.0. The service 
 
 Read [the AI platform guide](ai-platform/README.md) for local tests, model caching, GPU Docker instructions, limits and the roadmap.
 
-The Render Blueprint now defines a lightweight CPU-only FastAPI gateway named `riksdo-ai-platform` and connects the Spring Boot backend to its HTTPS URL with bearer-token authentication. Render Free web services cannot receive private-network traffic, so this free-tier connection uses the public TLS endpoint. The gateway does not load a local diffusion model: it submits real video prompts to the hosted LTX-2.3 ZeroGPU Space. Its chat endpoint is intentionally disabled in this small proxy deployment; the existing Qwen chat server remains a separate GPU-oriented deployment. Render generates the private service-to-service key and shares it with the backend; it is never placed in Android or source control.
+The Render Blueprint now defines a lightweight CPU-only FastAPI gateway named `riksdo-ai-platform` and connects the Spring Boot backend to its HTTPS URL with bearer-token authentication. Render Free web services cannot receive private-network traffic, so this free-tier connection uses the public TLS endpoint. The gateway does not load a local diffusion model. It forwards requests only to a RIKSDO-controlled worker URL. Its chat endpoint is intentionally disabled in this small proxy deployment. Render generates the private service-to-service key and shares it with the backend; it is never placed in Android or source control.
 
-After pushing changes to `main`, sync the Blueprint in the Render Dashboard to create/update the AI gateway and wire the backend environment. Then verify `GET /api/v1/ai/capabilities` while signed in; text-to-video should report the LTX-2.3 provider and a live health result. Use `POST /api/v1/ai/media/text_to_video` to submit a prompt and poll the returned job ID. The public Hugging Face Space may queue, sleep, hit its free quota, or fail a generation; this is a trial integration, not a guaranteed production service.
+After pushing changes to `main`, sync the Blueprint in the Render Dashboard to create/update the AI gateway and wire the backend environment. Then verify `GET /api/v1/ai/capabilities` while signed in. Text-to-video should remain unavailable until `RIKSDO_VIDEO_WORKER_URL` points to a healthy RIKSDO-controlled model worker. Do not submit production prompts until the worker is deployed and tested.
 
 ## Default zero-cost CPU video mode
 
@@ -84,7 +84,7 @@ Example request:
 - PostgreSQL schema changes are managed by Flyway; Hibernate is configured with `ddl-auto: validate`. This AI foundation adds no database migration and does not alter existing video-job records.
 - Back up the database before deploying any future migrations.
 - Render free web services have ephemeral local filesystems and may sleep or restart. Videos saved to the local output directory can be lost after a restart or redeploy.
-- LTX-2.3 inference runs on Hugging Face ZeroGPU, not on the Android phone or the CPU-only Render gateway. Hugging Face documents a very limited free allowance for public ZeroGPU calls; availability and queue time are not guaranteed.
+- Real video diffusion requires suitable GPU compute. The Android phone and free CPU-only Render gateway are not a dependable environment for cinematic model inference. Open weights remove provider API fees, not compute requirements.
 - The AI gateway stores active job state in process memory. A restart can lose job status, and the public Space's generated file is temporary. Download important outputs promptly; durable media storage is future work.
 - Model weights, compute, electricity, bandwidth and storage still have costs even when no paid API is used. Do not describe free GitHub Actions or CPU hosting as free GPU inference capacity.
 - Persistent object storage, authenticated per-user video access, image uploads, public AI authentication and quotas remain future work.
