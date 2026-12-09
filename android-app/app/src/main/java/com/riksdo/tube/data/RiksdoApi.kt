@@ -56,6 +56,13 @@ data class AiCapabilitiesResponse(
     val text_to_video: AiCapabilityDto,
     val image_to_video: AiCapabilityDto
 )
+data class CloudVideoRequest(
+    val prompt: String,
+    val model: String = "agnes-video-2.5-flash",
+    val seconds: Int = 5,
+    val aspect_ratio: String = "16:9",
+    val image_url: String? = null
+)
 data class AiMediaTaskRequest(
     val prompt: String? = null,
     val language: String? = null,
@@ -84,6 +91,15 @@ interface RiksdoApi {
 
     @GET("api/v1/ai/capabilities")
     suspend fun getAiCapabilities(): AiCapabilitiesResponse
+
+    @POST("api/v1/ai/gpu/video/generate")
+    suspend fun generateCloudVideo(@Body request: CloudVideoRequest): Map<String, Any>
+
+    @GET("api/v1/ai/gpu/video/jobs/{videoId}")
+    suspend fun getCloudVideoJobStatus(
+        @Path("videoId") videoId: String,
+        @retrofit2.http.Query("model") model: String = "agnes-video-2.5-flash"
+    ): Map<String, Any>
 
     @POST("api/v1/ai/media/{modality}")
     suspend fun generateAiMedia(@Path("modality") modality: String, @Body request: AiMediaTaskRequest): Map<String, Any>
