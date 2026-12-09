@@ -43,7 +43,8 @@ def load_model():
     if not CHECKPOINT.is_file():
         raise RuntimeError(f"Trained checkpoint not found: {CHECKPOINT}")
     payload = torch.load(CHECKPOINT, map_location=DEVICE, weights_only=True)
-    instance = RiksdoVideoDiffusion().to(DEVICE)
+    config = payload.get("model_config", {"width": 64, "cond_dim": 256})
+    instance = RiksdoVideoDiffusion(**config).to(DEVICE)
     instance.load_state_dict(payload["model"])
     MODEL_STEPS = int(payload.get("steps", 100))
     if MODEL_STEPS < 2:
@@ -62,7 +63,8 @@ def authorize(authorization: str | None):
 def health():
     return {"status": "ok" if CHECKPOINT.is_file() else "model_not_trained",
             "model": "RIKSDO-Video-v0", "checkpoint_ready": CHECKPOINT.is_file(),
-            "device": DEVICE, "trained_weights_loaded": model is not None, "diffusion_steps": MODEL_STEPS if CHECKPOINT.is_file() else None}
+            "device": DEVICE, "trained_weights_loaded": model is not None,
+            "diffusion_steps": MODEL_STEPS if CHECKPOINT.is_file() else None}
 
 
 @app.post("/v1/generate")
@@ -75,7 +77,6 @@ def generate(body: GenerateRequest, authorization: str | None = Header(default=N
     job_id = uuid.uuid4().hex
     with lock:
         jobs[job_id] = {"job_id": job_id, "status": "queued", "model": "RIKSDO-Video-v0"}
-    # This v0 worker runs synchronously; gateway clients receive the final result.
     try:
         with lock:
             jobs[job_id]["status"] = "processing"
