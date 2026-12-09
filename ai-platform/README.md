@@ -21,7 +21,7 @@ Configure a private worker URL per modality:
 | Text-to-video | RIKSDO_VIDEO_WORKER_URL |
 | Image-to-video | RIKSDO_IMAGE_VIDEO_WORKER_URL |
 
-Each worker must accept POST /v1/generate with JSON containing modality, prompt, language, input_url and options, and return a JSON result. Optional worker authentication is forwarded from the matching URL variable suffixed with _TOKEN (for example, RIKSDO_VIDEO_WORKER_URL_TOKEN). Worker URLs and tokens are server-side configuration only; never put them in Android or source control.
+Each worker must expose GET /health (2xx when ready) and accept POST /v1/generate with JSON containing modality, prompt, language, input_url and options, and return a JSON result. The platform probes worker health when GET /capabilities is called; Android displays configured versus healthy separately. Optional worker authentication is forwarded from the matching URL variable suffixed with _TOKEN (for example, RIKSDO_VIDEO_WORKER_URL_TOKEN). Worker URLs and tokens are server-side configuration only; never put them in Android or source control.
 
 Example platform request:
 
@@ -35,7 +35,7 @@ Example platform request:
       "options": {"duration_seconds": 5, "aspect_ratio": "16:9"}
     }
 
-The gateway forwards the task to the configured worker. It does not synthesize fake output. Without a configured worker, it returns HTTP 503 and names the missing environment variable. A configured URL means a worker is wired, not that its model is healthy; the worker's response determines task success.
+The gateway forwards the task to the configured worker. It does not synthesize fake output. Without a configured worker, it returns HTTP 503 and names the missing environment variable. A configured URL means a worker is wired, not that its model is healthy. The capabilities response includes a separate health field (healthy, unhealthy, unreachable, or not_configured); the worker's generation response determines task success.
 
 ## Security and operations
 
