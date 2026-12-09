@@ -44,3 +44,11 @@ def test_command_rejects_invalid_step_count(tmp_path):
         assert "sample_steps" in str(exc)
     else:
         raise AssertionError("invalid step count must be rejected")
+
+
+def test_checkpoint_readiness_requires_weight_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(wan22, "WAN22_CHECKPOINT_DIR", tmp_path)
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    assert not wan22.checkpoint_weights_ready()
+    (tmp_path / "diffusion_model.safetensors").write_bytes(b"weights")
+    assert wan22.checkpoint_weights_ready()
