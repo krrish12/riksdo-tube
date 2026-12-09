@@ -12,13 +12,13 @@ Wan2.2 TI2V-5B supports text-to-video and image-to-video at 720p and 24 FPS. The
 
 1. Install the official Wan2.2 source code from [Wan-Video/Wan2.2](https://github.com/Wan-Video/Wan2.2) on a CUDA-capable Linux host and install its documented dependencies.
 2. Download the official `Wan2.2-TI2V-5B` model weights from the official ModelScope model repository. Store them outside this Git repository on persistent disk.
-3. Install this worker's API dependencies (FastAPI, Uvicorn and Pydantic) in the same Python environment as Wan2.2.
+3. Install the worker API dependencies with `pip install -r worker-requirements.txt` in the same Python environment as Wan2.2.
 4. Set these environment variables:
 
    - `WAN22_REPO_DIR`: local directory containing Wan2.2's `generate.py`.
    - `WAN22_CHECKPOINT_DIR`: local directory containing the TI2V-5B pretrained weights.
    - `RIKSDO_VIDEO_OUTPUT_DIR`: persistent directory for generated MP4 files.
-   - `RIKSDO_VIDEO_WORKER_TOKEN`: optional bearer token shared with the RIKSDO gateway.
+   - `RIKSDO_VIDEO_WORKER_TOKEN`: required, strong bearer token shared with the RIKSDO gateway.
    - `WAN22_GENERATION_TIMEOUT_SECONDS`: optional timeout; defaults to 2700 seconds.
    - `WAN22_ALLOWED_IMAGE_HOSTS`: comma-separated exact HTTPS hostnames allowed for image-to-video input downloads (for example, your own object-storage hostname). Redirects are rejected; JPEG and PNG files up to 20 MiB are accepted.
 
