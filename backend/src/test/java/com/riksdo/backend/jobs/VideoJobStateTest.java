@@ -12,7 +12,6 @@ class VideoJobStateTest {
 
         assertEquals(VideoJobStatus.QUEUED, job.getStatus());
         assertEquals(15, job.getDurationSeconds());
-        assertEquals(15, job.getDurationSeconds());
         job.markProcessing();
         assertEquals(VideoJobStatus.PROCESSING, job.getStatus());
 
