@@ -82,7 +82,7 @@ async def generate_video(prompt: str, timeout: float = 900.0) -> str:
 
         event_name = None
         data_lines: list[str] = []
-        async with client.stream("GET", f"{base}/gradio_api/call{api_name}/{event_id}") as stream:
+        async with client.stream("GET", f"{base}/gradio_api/call{api_name}/{event_id}", headers={"Accept": "text/event-stream"}) as stream:
             stream.raise_for_status()
             async for line in stream.aiter_lines():
                 if line.startswith("event:"):
