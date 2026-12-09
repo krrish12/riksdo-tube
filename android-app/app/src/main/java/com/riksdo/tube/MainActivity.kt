@@ -424,7 +424,7 @@ private fun CapabilityRow(label: String, status: String, health: String) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, color = Color.White, fontSize = 12.sp)
-        val available = status.equals("available", ignoreCase = true)
+        val available = status.equals("configured", ignoreCase = true) || status.equals("available", ignoreCase = true)
         Text(
             if (available) "CONFIGURED · ${health.uppercase()}" else "UNAVAILABLE",
             color = if (available && health == "healthy") Cyan else Color(0xFFFFB86B),
