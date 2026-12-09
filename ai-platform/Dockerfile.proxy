@@ -1,4 +1,4 @@
-# Lightweight CPU gateway; actual video diffusion runs on Hugging Face ZeroGPU.
+# Lightweight CPU gateway for RIKSDO-controlled model workers.
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
