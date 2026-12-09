@@ -108,7 +108,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         worker_token = os.getenv(f"{worker_config['env']}_TOKEN", "").strip()
         headers = {"Authorization": f"Bearer {worker_token}"} if worker_token else {}
         try:
-            async with httpx.AsyncClient(timeout=WORKER_TIMEOUT_SECONDS) as client:
+            async with httpx.AsyncClient(timeout=worker_timeout_seconds(modality)) as client:
                 result = await client.post(f"{target.rstrip('/')}/v1/generate", json={"modality": modality, **body.model_dump()}, headers=headers)
                 result.raise_for_status()
                 return result.json()
