@@ -2,6 +2,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+from fastapi.testclient import TestClient
+
 MODULE_PATH = Path(__file__).resolve().parents[1] / "wan22_worker.py"
 SPEC = importlib.util.spec_from_file_location("wan22_worker_test", MODULE_PATH)
 wan22 = importlib.util.module_from_spec(SPEC)
@@ -83,3 +85,34 @@ def test_image_download_requires_https(tmp_path, monkeypatch):
         assert "HTTPS" in str(exc)
     else:
         raise AssertionError("non-HTTPS image URL must be rejected")
+
+
+def test_worker_generation_requires_configured_bearer_token(monkeypatch):
+    monkeypatch.setattr(wan22, "API_KEY", "")
+    response = TestClient(wan22.app).post(
+        "/v1/generate",
+        json={"modality": "text_to_video", "prompt": "A cinematic shot"},
+    )
+    assert response.status_code == 503
+    assert "TOKEN" in response.json()["detail"]
+
+
+def test_worker_rejects_invalid_bearer_token(monkeypatch):
+    monkeypatch.setattr(wan22, "API_KEY", "worker-secret")
+    response = TestClient(wan22.app).post(
+        "/v1/generate",
+        headers={"Authorization": "Bearer wrong"},
+        json={"modality": "text_to_video", "prompt": "A cinematic shot"},
+    )
+    assert response.status_code == 401
+
+
+def test_worker_image_to_video_requires_input_url(monkeypatch):
+    monkeypatch.setattr(wan22, "API_KEY", "worker-secret")
+    response = TestClient(wan22.app).post(
+        "/v1/generate",
+        headers={"Authorization": "Bearer worker-secret"},
+        json={"modality": "image_to_video", "prompt": "Animate this cinematic scene"},
+    )
+    assert response.status_code == 422
+    assert "input_url" in response.json()["detail"]
