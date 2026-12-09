@@ -57,14 +57,14 @@ The gateway tests use a fake chat engine and do not download model weights or re
     pytest -q tests
 
 
-## Cloud GPU video API (Agnes adapter)
+## Cloud GPU video API (fal.ai / Wan 2.7)
 
 RIKSDO also provides an optional server-side adapter for a remote video-generation GPU provider. This does not make the RIKSDO host a GPU server: the provider performs inference on its own GPUs, while RIKSDO authenticates the app, submits jobs, and exposes normalized job status.
 
-Configure `AGNES_API_KEY` as a server-side secret in the AI service environment. Never put this key in Android code, Git, or API responses. Optional `AGNES_BASE_URL` (or legacy `AGNES_API_BASE`) defaults to `https://apihub.agnes-ai.com`.
+Configure `FAL_KEY` as a server-side secret in the AI service environment. Never put this key in Android code, Git, or API responses. The adapter uses fal.ai's `fal-ai/wan/v2.7/text-to-video` queue endpoint. Agnes is no longer used as a fallback.
 
-- `POST /v1/gpu/video/generate` — accepts `prompt`, optional `model` (defaults to `agnes-video-2.5-flash`), `seconds` (4–12), `aspect_ratio`, and optional HTTPS `image_url`. Returns a provider `job_id` and initial status.
-- `GET /v1/gpu/video/jobs/{job_id}` — polls provider status and returns a normalized `video_url` when complete.
+- `POST /v1/gpu/video/generate` — accepts `prompt`, `duration` (2–15), `resolution` (720p/1080p), `aspect_ratio`, and `cost_acknowledged=true`. Returns a fal queue `job_id` and initial status. The API refuses generation unless the current model price is successfully retrieved and cost acknowledgement is explicit.
+- `GET /v1/gpu/video/provider-status` — verifies key access and current model pricing without submitting a generation request. It does not claim queue capacity.\n- `GET /v1/gpu/video/jobs/{job_id}` — polls fal status and returns the generated `video_url` when complete.
 - Both routes require the normal RIKSDO `Authorization: Bearer RIKSDO_AI_API_KEY` header.
 
 Example request:
@@ -74,9 +74,9 @@ Example request:
       -H "Content-Type: application/json" \
       -d '{"prompt":"A photorealistic cinematic aerial shot over a misty mountain valley at sunrise","seconds":5,"aspect_ratio":"16:9"}'
 
-Then poll:
+First inspect the price using GET /v1/gpu/video/provider-status. Only send the generation request after the user has reviewed the returned estimate and explicitly approved the cost.\n\nThen poll:
 
     curl "$RIKSDO_AI_BASE_URL/v1/gpu/video/jobs/PROVIDER_VIDEO_ID" \
       -H "Authorization: Bearer $RIKSDO_AI_API_KEY"
 
-The default Flash model is documented as 720P. Free access, queue availability, quotas, and model access are controlled by the provider and can change; this integration does not promise unlimited free generations. Provider API details: https://github.com/1038lab/Agnes-AI/blob/main/references/api.md
+Wan 2.7 supports 720p/1080p and 2–15 second clips. fal uses prepaid credits and bills for successful outputs; rates can change. No generation request is sent by provider-status. See https://fal.ai/models/fal-ai/wan/v2.7/text-to-video/api and https://fal.ai/docs/documentation/model-apis/pricing.
