@@ -5,6 +5,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 
@@ -72,6 +75,22 @@ public class AiChatController {
         }
         return aiPlatform.generateMedia(modality, request);
     }
+    @GetMapping("/media/{modality}/outputs/{filename}")
+    public ResponseEntity<StreamingResponseBody> mediaOutput(
+            @PathVariable String modality,
+            @PathVariable String filename,
+            HttpServletRequest http) {
+        AuthenticatedUser.require(http);
+        if (filename == null || !filename.matches("[A-Za-z0-9_-]{1,128}\\.mp4")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid video filename");
+        }
+        StreamingResponseBody body = output -> aiPlatform.streamMediaOutput(modality, filename, output);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("video/mp4"))
+                .header("Content-Disposition", "inline; filename=\"" + filename + "\"")
+                .body(body);
+    }
+
     @GetMapping("/gpu/video/provider-status")
     public Map<String, Object> cloudVideoProviderStatus(HttpServletRequest http) {
         AuthenticatedUser.require(http);
