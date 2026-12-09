@@ -23,6 +23,7 @@ OUTPUT_DIR = Path(os.getenv("RIKSDO_VIDEO_OUTPUT_DIR", "outputs"))
 API_KEY = os.getenv("RIKSDO_VIDEO_WORKER_TOKEN", "")
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 model = None
+MODEL_STEPS = 100
 jobs: dict[str, dict] = {}
 lock = Lock()
 
@@ -36,7 +37,7 @@ class GenerateRequest(BaseModel):
 
 
 def load_model():
-    global model
+    global model, MODEL_STEPS
     if model is not None:
         return model
     if not CHECKPOINT.is_file():
@@ -44,6 +45,9 @@ def load_model():
     payload = torch.load(CHECKPOINT, map_location=DEVICE, weights_only=True)
     instance = RiksdoVideoDiffusion().to(DEVICE)
     instance.load_state_dict(payload["model"])
+    MODEL_STEPS = int(payload.get("steps", 100))
+    if MODEL_STEPS < 2:
+        raise RuntimeError("Checkpoint contains an invalid diffusion step count")
     instance.eval()
     model = instance
     return model
@@ -58,7 +62,7 @@ def authorize(authorization: str | None):
 def health():
     return {"status": "ok" if CHECKPOINT.is_file() else "model_not_trained",
             "model": "RIKSDO-Video-v0", "checkpoint_ready": CHECKPOINT.is_file(),
-            "device": DEVICE, "trained_weights_loaded": model is not None}
+            "device": DEVICE, "trained_weights_loaded": model is not None, "diffusion_steps": MODEL_STEPS if CHECKPOINT.is_file() else None}
 
 
 @app.post("/v1/generate")
@@ -76,7 +80,7 @@ def generate(body: GenerateRequest, authorization: str | None = Header(default=N
         with lock:
             jobs[job_id]["status"] = "processing"
         active = load_model()
-        clip = sample_video(active, body.prompt, steps=int(body.options.get("steps", 30)),
+        clip = sample_video(active, body.prompt, steps=MODEL_STEPS,
                             frames=8, size=64, device=DEVICE)[0]
         frames = ((clip.permute(1, 2, 3, 0).numpy() + 1) * 127.5).clip(0, 255).astype("uint8")
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
