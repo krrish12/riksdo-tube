@@ -156,6 +156,7 @@ private fun RiksdoApp() {
     var aiVideoPrompt by remember { mutableStateOf("") }
     var aiVideoMessage by remember { mutableStateOf("") }
     var aiVideoOutputUrl by remember { mutableStateOf<String?>(null) }
+    var aiVideoJobId by remember { mutableStateOf<String?>(null) }
     var aiVideoGenerating by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -184,6 +185,34 @@ private fun RiksdoApp() {
                 historyMessage = if (updatedJobs.isEmpty()) "No submitted projects in this session yet." else "Updated ${updatedJobs.size} job statuses from backend."
             } catch (_: Exception) {
                 historyMessage = "Could not refresh job status. Check your internet connection and backend."
+            }
+        }
+    }
+
+    val checkAiVideoStatus: () -> Unit = {
+        val jobId = aiVideoJobId
+        if (jobId != null && !aiVideoGenerating) {
+            aiVideoGenerating = true
+            scope.launch {
+                try {
+                    val result = RiksdoApiClient.service.getAiMediaJobStatus("text_to_video", jobId)
+                    val status = result["status"]?.toString()?.lowercase() ?: "processing"
+                    val output = result["output_url"]?.toString() ?: result["video_url"]?.toString()
+                    val progress = result["progress"]?.toString()
+                    if (!output.isNullOrBlank()) {
+                        aiVideoOutputUrl = if (output.startsWith("https://") || output.startsWith("http://")) output
+                            else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + output
+                        aiVideoMessage = "Worker returned a video result."
+                    } else if (status in listOf("failed", "error", "cancelled")) {
+                        aiVideoMessage = "Worker reported $status: ${result["error"] ?: result["error_message"] ?: "No details supplied"}"
+                    } else {
+                        aiVideoMessage = "Generation status: $status" + (progress?.let { " • $it" } ?: "") + " • Job $jobId"
+                    }
+                } catch (error: Exception) {
+                    aiVideoMessage = "Could not check job $jobId. Try again. Details: ${error.message ?: "request error"}"
+                } finally {
+                    aiVideoGenerating = false
+                }
             }
         }
     }
@@ -223,7 +252,7 @@ private fun RiksdoApp() {
                         onImage = { prompt = ""; screen = AppScreen.IMAGE_CREATE },
                         onHistory = { screen = AppScreen.HISTORY; refreshHistory() },
                         onAiChat = { screen = AppScreen.AI_CHAT },
-                        onAiVideo = { aiVideoPrompt = ""; aiVideoMessage = ""; aiVideoOutputUrl = null; screen = AppScreen.AI_VIDEO },
+                        onAiVideo = { aiVideoPrompt = ""; aiVideoMessage = ""; aiVideoOutputUrl = null; aiVideoJobId = null; screen = AppScreen.AI_VIDEO },
                         language = selectedLanguage,
                         backendStatus = backendStatus,
                         aiCapabilities = aiCapabilities,
@@ -303,7 +332,9 @@ private fun RiksdoApp() {
                         onPromptChange = { aiVideoPrompt = it },
                         message = aiVideoMessage,
                         outputUrl = aiVideoOutputUrl,
+                        jobId = aiVideoJobId,
                         isGenerating = aiVideoGenerating,
+                        onCheckStatus = checkAiVideoStatus,
                         onBack = { if (!aiVideoGenerating) screen = AppScreen.HOME },
                         onGenerate = {
                             if (!aiVideoGenerating && aiVideoPrompt.isNotBlank()) {
@@ -320,6 +351,7 @@ private fun RiksdoApp() {
                                         )
                                     )
                                     val jobId = result["job_id"]?.toString()
+                                    aiVideoJobId = jobId
                                     var status = result["status"]?.toString()?.lowercase() ?: "submitted"
                                     var output = result["output_url"]?.toString() ?: result["video_url"]?.toString()
                                     aiVideoMessage = "Worker response: $status" + (jobId?.let { " • Job $it" } ?: "")
@@ -335,7 +367,7 @@ private fun RiksdoApp() {
                                         }
                                     }
                                     if (!output.isNullOrBlank()) {
-                                        aiVideoOutputUrl = if (output!!.startsWith("http")) output else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + output
+                                        aiVideoOutputUrl = if (output!!.startsWith("https://") || output.startsWith("http://")) output else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + output
                                         aiVideoMessage = "Worker returned a video result."
                                     } else if (status in listOf("failed", "error", "cancelled")) {
                                         aiVideoMessage = "Worker reported $status: ${result["error"] ?: result["error_message"] ?: "No details supplied"}"
@@ -671,7 +703,9 @@ private fun AiVideoScreen(
     onPromptChange: (String) -> Unit,
     message: String,
     outputUrl: String?,
+    jobId: String?,
     isGenerating: Boolean,
+    onCheckStatus: () -> Unit,
     onBack: () -> Unit,
     onGenerate: () -> Unit
 ) {
@@ -693,6 +727,11 @@ private fun AiVideoScreen(
         }
         if (isGenerating) {
             Text("This request is active. Keep the app open while it checks the worker for a result.", color = Muted, fontSize = 11.sp)
+        }
+        if (jobId != null && outputUrl == null) {
+            OutlinedButton(onClick = onCheckStatus, enabled = !isGenerating, modifier = Modifier.fillMaxWidth()) {
+                Text(if (isGenerating) "Checking job…" else "Check status again · $jobId")
+            }
         }
         if (message.isNotBlank()) {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
