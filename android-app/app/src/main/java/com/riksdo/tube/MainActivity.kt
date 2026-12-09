@@ -1,6 +1,8 @@
 package com.riksdo.tube
 
 import android.net.Uri
+import android.widget.MediaController
+import android.widget.VideoView
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -60,7 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
@@ -632,7 +634,6 @@ private fun HistoryScreen(
     onRefresh: () -> Unit,
     onCreate: () -> Unit
 ) {
-    val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Your projects", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Requests submitted during this app session. Refresh to check their latest server status.", color = Muted, fontSize = 13.sp)
@@ -740,8 +741,39 @@ private fun AiVideoScreen(
             }
         }
         outputUrl?.let { url ->
-            Button(onClick = { uriHandler.openUri(url) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Open generated video")
+            Text("Generated video", color = Color.White, fontWeight = FontWeight.SemiBold)
+            AndroidView(
+                factory = { viewContext ->
+                    VideoView(viewContext).apply {
+                        tag = url
+                        val controller = MediaController(viewContext)
+                        controller.setAnchorView(this)
+                        setMediaController(controller)
+                        setVideoURI(Uri.parse(url))
+                        setOnPreparedListener { player ->
+                            player.isLooping = false
+                            start()
+                        }
+                    }
+                },
+                update = { videoView ->
+                    if (videoView.tag != url) {
+                        videoView.tag = url
+                        videoView.setVideoURI(Uri.parse(url))
+                        videoView.setOnPreparedListener { player ->
+                            player.isLooping = false
+                            videoView.start()
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(220.dp)
+            )
+            OutlinedButton(onClick = {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { LocalContext.current.startActivity(intent) }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text("Open video externally")
             }
         }
     }
