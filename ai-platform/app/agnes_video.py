@@ -114,14 +114,12 @@ async def submit_video(body: CloudVideoRequest) -> dict:
     return normalized
 
 
-async def get_video_job(video_id: str) -> dict:
+async def get_video_job(video_id: str, model: str = "agnes-video-2.5-flash") -> dict:
     token, base_url = provider_config()
     if not video_id or len(video_id) > 200 or not all(c.isalnum() or c in "_-" for c in video_id):
         raise HTTPException(status_code=400, detail="Invalid provider video ID")
-    model = "agnes-video-2.5-flash"
-    # The model is supplied as a query parameter because the provider requires it
-    # for the current 2.5 protocol. The client may override it using the optional
-    # model query parameter in the gateway route.
+    if model not in ALLOWED_MODELS:
+        raise HTTPException(status_code=400, detail="Unsupported video model")
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.get(
