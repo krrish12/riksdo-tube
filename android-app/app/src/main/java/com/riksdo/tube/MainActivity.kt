@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import com.riksdo.tube.data.AiCapabilitiesResponse
 import com.riksdo.tube.data.CreateVideoJobRequest
 import com.riksdo.tube.data.RiksdoApiClient
@@ -69,7 +70,7 @@ private val Violet = Color(0xFF9B87FF)
 private val Cyan = Color(0xFF61D9E8)
 private val Muted = Color(0xFFB8BDCE)
 
-private enum class AppScreen { HOME, TEXT_CREATE, IMAGE_CREATE, HISTORY, AI_CHAT }
+private enum class AppScreen { HOME, TEXT_CREATE, IMAGE_CREATE, HISTORY, AI_CHAT, AI_VIDEO }
 
 private fun buildEnhancedPrompt(prompt: String, language: String): String {
     val idea = prompt.trim().trimEnd('.')
@@ -152,6 +153,9 @@ private fun RiksdoApp() {
     var aiCapabilities by remember { mutableStateOf<AiCapabilitiesResponse?>(null) }
     var capabilityMessage by remember { mutableStateOf("Checking connected model workers…") }
     var historyMessage by remember { mutableStateOf("") }
+    var aiVideoPrompt by remember { mutableStateOf("") }
+    var aiVideoMessage by remember { mutableStateOf("") }
+    var aiVideoOutputUrl by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         backendStatus = try {
@@ -218,6 +222,7 @@ private fun RiksdoApp() {
                         onImage = { prompt = ""; screen = AppScreen.IMAGE_CREATE },
                         onHistory = { screen = AppScreen.HISTORY; refreshHistory() },
                         onAiChat = { screen = AppScreen.AI_CHAT },
+                        onAiVideo = { aiVideoPrompt = ""; aiVideoMessage = ""; aiVideoOutputUrl = null; screen = AppScreen.AI_VIDEO },
                         language = selectedLanguage,
                         backendStatus = backendStatus,
                         aiCapabilities = aiCapabilities,
@@ -292,6 +297,53 @@ private fun RiksdoApp() {
                         onCreate = { screen = AppScreen.HOME }
                     )
                     AppScreen.AI_CHAT -> AiChatScreen(onBack = { screen = AppScreen.HOME })
+                    AppScreen.AI_VIDEO -> AiVideoScreen(
+                        prompt = aiVideoPrompt,
+                        onPromptChange = { aiVideoPrompt = it },
+                        message = aiVideoMessage,
+                        outputUrl = aiVideoOutputUrl,
+                        onBack = { screen = AppScreen.HOME },
+                        onGenerate = {
+                            scope.launch {
+                                aiVideoOutputUrl = null
+                                aiVideoMessage = "Submitting to the configured text-to-video worker…"
+                                try {
+                                    var result = RiksdoApiClient.service.generateAiMedia(
+                                        "text_to_video",
+                                        com.riksdo.tube.data.AiMediaTaskRequest(
+                                            prompt = aiVideoPrompt.trim(),
+                                            language = selectedLanguage
+                                        )
+                                    )
+                                    val jobId = result["job_id"]?.toString()
+                                    var status = result["status"]?.toString()?.lowercase() ?: "submitted"
+                                    var output = result["output_url"]?.toString() ?: result["video_url"]?.toString()
+                                    aiVideoMessage = "Worker response: $status" + (jobId?.let { " • Job $it" } ?: "")
+                                    if (jobId != null && output.isNullOrBlank() && status !in listOf("completed", "succeeded", "success", "failed", "error")) {
+                                        repeat(40) {
+                                            delay(3000)
+                                            result = RiksdoApiClient.service.getAiMediaJobStatus("text_to_video", jobId)
+                                            status = result["status"]?.toString()?.lowercase() ?: "processing"
+                                            val progress = result["progress"]?.toString()
+                                            output = result["output_url"]?.toString() ?: result["video_url"]?.toString()
+                                            aiVideoMessage = "Generation status: $status" + (progress?.let { " • $it" } ?: "")
+                                            if (!output.isNullOrBlank() || status in listOf("completed", "succeeded", "success", "failed", "error", "cancelled")) return@repeat
+                                        }
+                                    }
+                                    if (!output.isNullOrBlank()) {
+                                        aiVideoOutputUrl = if (output!!.startsWith("http")) output else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + output
+                                        aiVideoMessage = "Worker returned a video result."
+                                    } else if (status in listOf("failed", "error", "cancelled")) {
+                                        aiVideoMessage = "Worker reported $status: ${result["error"] ?: result["error_message"] ?: "No details supplied"}"
+                                    } else {
+                                        aiVideoMessage += " • Still processing or no output URL returned."
+                                    }
+                                } catch (error: Exception) {
+                                    aiVideoMessage = "AI video worker unavailable or request failed. Check the connected worker configuration. Details: ${error.message ?: "request error"}"
+                                }
+                            }
+                        }
+                    )
                 }
             }
             BottomBar(
@@ -333,6 +385,7 @@ private fun HomeScreen(
     onImage: () -> Unit,
     onHistory: () -> Unit,
     onAiChat: () -> Unit,
+    onAiVideo: () -> Unit,
     language: String,
     backendStatus: String,
     aiCapabilities: AiCapabilitiesResponse?,
@@ -390,6 +443,9 @@ private fun HomeScreen(
                 }
                 OutlinedButton(onClick = onAiChat, modifier = Modifier.fillMaxWidth()) {
                     Text("  Open RIKSDO AI assistant")
+                }
+                OutlinedButton(onClick = onAiVideo, modifier = Modifier.fillMaxWidth()) {
+                    Text("  Try connected AI video worker")
                 }
             }
         }
@@ -597,6 +653,45 @@ private fun FeatureCard(title: String, subtitle: String, modifier: Modifier = Mo
             icon()
             Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Text(subtitle, color = Color(0xFF9EA6BB), fontSize = 11.sp)
+        }
+    }
+}
+
+
+@Composable
+private fun AiVideoScreen(
+    prompt: String,
+    onPromptChange: (String) -> Unit,
+    message: String,
+    outputUrl: String?,
+    onBack: () -> Unit,
+    onGenerate: () -> Unit
+) {
+    val uriHandler = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TextButton(onClick = onBack) { Text("← Back to home", color = Violet) }
+        Text("AI video generation", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Text("Sends a real request to the configured text-to-video worker. It will report unavailable if no worker is connected; no storyboard fallback is presented as AI footage.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+        OutlinedTextField(
+            value = prompt,
+            onValueChange = onPromptChange,
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 4,
+            placeholder = { Text("Describe the video you want to generate…") },
+            shape = RoundedCornerShape(16.dp)
+        )
+        Button(onClick = onGenerate, enabled = prompt.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Text("Submit to AI video worker")
+        }
+        if (message.isNotBlank()) {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                Text(message, modifier = Modifier.fillMaxWidth().padding(14.dp), color = Cyan, fontSize = 12.sp)
+            }
+        }
+        outputUrl?.let { url ->
+            Button(onClick = { uriHandler.openUri(url) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Open generated video")
+            }
         }
     }
 }
