@@ -56,6 +56,8 @@ services:
         generateValue: true
       - key: RIKSDO_CHAT_ENABLED
         value: "false"
+      - key: AGNES_API_KEY
+        sync: false
 
 databases:
   - name: riksdo-tube-db
