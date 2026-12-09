@@ -9,7 +9,7 @@ public record VideoJobResponse(
 ) {
     public static VideoJobResponse from(VideoJob job) {
         return new VideoJobResponse(job.getId(), job.getStatus().name(), job.getPrompt(),
-            job.getLanguage(), job.getSourceType(), job.getCreatedAt(),
+            job.getLanguage(), job.getSourceType(), job.getCreatedAt(), job.getDurationSeconds(),
             job.getVideoUrl(), job.getErrorMessage());
     }
 }
