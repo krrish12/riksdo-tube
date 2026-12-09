@@ -158,3 +158,13 @@ def test_video_output_requires_worker_token(tmp_path, monkeypatch):
         raise AssertionError("video output must require authentication")
     response = wan22.output_file("sample.mp4", "Bearer worker-secret")
     assert Path(response.path) == tmp_path / "sample.mp4"
+
+def test_gpu_container_starts_wan22_adapter_and_requires_gpu_auth():
+    root = Path(__file__).resolve().parents[1]
+    dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
+    compose = (root / "docker-compose.gpu.yml").read_text(encoding="utf-8")
+    assert 'CMD ["uvicorn", "wan22_worker:app"' in dockerfile
+    assert "Wan-Video/Wan2.2.git" in dockerfile
+    assert "gpus: all" in compose
+    assert "RIKSDO_VIDEO_WORKER_TOKEN" in compose
+    assert '127.0.0.1:' in compose
