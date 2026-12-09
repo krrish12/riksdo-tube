@@ -50,7 +50,6 @@ def diffusion_loss(model, clean, prompts, alpha_bar, steps, device, generator=No
     a_bar = alpha_bar[t].view(batch, 1, 1, 1, 1)
     noisy = torch.sqrt(a_bar) * clean + torch.sqrt(1 - a_bar) * noise
     tokens = torch.cat([tokenize(prompt, device) for prompt in prompts], dim=0)
-    # Train an unconditional path so inference can use classifier-free guidance.
     drop_text = torch.rand((batch, 1), device=device, generator=generator) < 0.1
     tokens = tokens.masked_fill(drop_text, 0)
     prediction = model(noisy, t, tokens)
@@ -62,7 +61,6 @@ def evaluate(model, loader, alpha_bar, steps, device):
     model.eval()
     total = 0.0
     batches = 0
-    # Fixed validation noise/timesteps make epoch-to-epoch loss comparable.
     generator = torch.Generator(device=device).manual_seed(20261209)
     for clean, prompts in loader:
         loss = diffusion_loss(model, clean, prompts, alpha_bar, steps, device, generator)
@@ -81,11 +79,15 @@ def main():
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--steps", type=int, default=100)
+    parser.add_argument("--width", type=int, default=64)
+    parser.add_argument("--cond-dim", type=int, default=256)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
 
     if args.epochs < 1 or args.batch_size < 1 or args.steps < 2:
         parser.error("epochs and batch-size must be positive; steps must be >= 2")
+    if args.width < 8 or args.width % 8 or args.cond_dim < 2 or args.cond_dim % 2:
+        parser.error("width must be >=8 and divisible by 8; cond-dim must be even and >=2")
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     gpu_count = torch.cuda.device_count() if device.type == "cuda" else 0
@@ -101,16 +103,19 @@ def main():
     if not args.no_validation:
         validation_dataset = ClipDataset(Path(args.validation_data))
         validation_loader = DataLoader(validation_dataset, batch_size=args.batch_size,
-                                        shuffle=False, num_workers=2 if gpu_count else 0,
-                                        pin_memory=bool(gpu_count))
+                                        shuffle=False, num_workers=2 if gpu_count else 0)
 
-    core = RiksdoVideoDiffusion().to(device)
+    config = {"width": args.width, "cond_dim": args.cond_dim}
+    core = RiksdoVideoDiffusion(**config).to(device)
     optimizer = torch.optim.AdamW(core.parameters(), lr=args.lr)
     output = Path(args.output)
     start_epoch = 0
     best_validation_loss = float("inf")
     if args.resume and output.is_file():
         saved = torch.load(output, map_location=device, weights_only=True)
+        saved_config = saved.get("model_config", {"width": 64, "cond_dim": 256})
+        if saved_config != config:
+            raise ValueError(f"Checkpoint model_config {saved_config} does not match requested {config}")
         core.load_state_dict(saved["model"])
         if "optimizer" in saved:
             optimizer.load_state_dict(saved["optimizer"])
@@ -149,9 +154,9 @@ def main():
         else:
             print(f"epoch={epoch + 1}/{args.epochs} train_loss={train_loss:.6f}")
 
-        checkpoint = {"model": core.state_dict(), "optimizer": optimizer.state_dict(),
-                      "epoch": epoch + 1, "steps": args.steps,
-                      "best_validation_loss": best_validation_loss,
+        checkpoint = {"model": core.state_dict(), "model_config": config,
+                      "optimizer": optimizer.state_dict(), "epoch": epoch + 1,
+                      "steps": args.steps, "best_validation_loss": best_validation_loss,
                       "format": "riksdo-video-v0"}
         output.parent.mkdir(parents=True, exist_ok=True)
         temporary = output.with_suffix(output.suffix + ".tmp")
