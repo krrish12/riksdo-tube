@@ -8,25 +8,27 @@ The optional `wan22_worker.py` adapter runs the official pretrained Wan2.2 TI2V-
 
 Wan2.2 TI2V-5B supports text-to-video and image-to-video at 720p and 24 FPS. The official single-GPU 720p instructions specify at least 24 GB of GPU VRAM. The official model card lists Apache-2.0 licensing for the model. See the [official Wan2.2 repository](https://github.com/Wan-Video/Wan2.2), [official model card](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B), and [ModelScope model](https://modelscope.cn/models/Wan-AI/Wan2.2-TI2V-5B).
 
-### Worker setup
+### Docker GPU worker setup
 
-1. Install the official Wan2.2 source code from [Wan-Video/Wan2.2](https://github.com/Wan-Video/Wan2.2) on a CUDA-capable Linux host and install its documented dependencies.
-2. Download the official `Wan2.2-TI2V-5B` model weights from the official ModelScope model repository. Store them outside this Git repository on persistent disk.
-3. Install the worker API dependencies with `pip install -r worker-requirements.txt` in the same Python environment as Wan2.2.
-4. Set these environment variables:
+The repository now contains a dedicated Docker image and Compose definition for the **Wan2.2 adapter**. This is separate from the Render CPU web service.
 
-   - `WAN22_REPO_DIR`: local directory containing Wan2.2's `generate.py`.
-   - `WAN22_CHECKPOINT_DIR`: local directory containing the TI2V-5B pretrained weights.
-   - `RIKSDO_VIDEO_OUTPUT_DIR`: persistent directory for generated MP4 files.
-   - `RIKSDO_VIDEO_WORKER_TOKEN`: required, strong bearer token shared with the RIKSDO gateway.
-   - `WAN22_GENERATION_TIMEOUT_SECONDS`: optional timeout; defaults to 2700 seconds.
-   - `WAN22_ALLOWED_IMAGE_HOSTS`: comma-separated exact HTTPS hostnames allowed for image-to-video input downloads (for example, your own object-storage hostname). Redirects are rejected; JPEG and PNG files up to 20 MiB are accepted.
+1. Use a Linux host with an NVIDIA CUDA GPU and at least **24 GiB VRAM** (the official single-GPU 720p requirement), NVIDIA drivers, Docker Engine, Docker Compose v2, and NVIDIA Container Toolkit. Confirm `nvidia-smi` works on the host.
+2. Clone this repository on that host. From the repository root, copy `ai-platform/video-model/.env.gpu.example` to `ai-platform/video-model/.env`.
+3. Generate a private token on that host (for example, `openssl rand -hex 32`) and replace the example value of `RIKSDO_VIDEO_WORKER_TOKEN` in the private `.env` file. Do not commit or share this value in chat.
+4. Download the official `Wan2.2-TI2V-5B` checkpoint to `ai-platform/video-model/models/Wan2.2-TI2V-5B` (or set `WAN22_MODEL_DIR` to another local folder). Keep model weights outside Git; they are several gigabytes and are not included in the Docker image.
+5. Build and start the worker from the repository root:
 
-5. Start the adapter:
+       docker compose --env-file ai-platform/video-model/.env -f ai-platform/video-model/docker-compose.gpu.yml up -d --build
 
-       uvicorn wan22_worker:app --host 0.0.0.0 --port 8091
+6. Check the worker:
 
-6. Set the RIKSDO gateway's `RIKSDO_VIDEO_WORKER_URL` to this worker URL and its worker token to the same secret.
+       curl http://127.0.0.1:8091/health
+       docker compose --env-file ai-platform/video-model/.env -f ai-platform/video-model/docker-compose.gpu.yml logs -f
+
+   Health must report `status: ready`, a detected CUDA GPU, at least 24 GiB VRAM, and `checkpoint_ready: true`. A healthy container alone is not proof that a video has been generated.
+7. The Compose file binds the API to localhost only. **Do not expose port 8091 directly to the public internet.** To connect Render's remote gateway, configure a TLS-protected private tunnel/reverse proxy with bearer-token protection, then set the gateway's `RIKSDO_VIDEO_WORKER_URL` and `RIKSDO_VIDEO_WORKER_URL_TOKEN` to the reachable worker URL and the same secret. Also set `RIKSDO_IMAGE_VIDEO_WORKER_URL` and `RIKSDO_IMAGE_VIDEO_WORKER_URL_TOKEN` if image-to-video is enabled.
+
+The image installs the official Wan2.2 source and its requirements, then starts `wan22_worker:app`. It does **not** start the experimental `worker.py` research prototype. The worker uses local pretrained weights and makes no hosted generation API calls.
 
 ### API
 
