@@ -711,7 +711,7 @@ private fun AiVideoScreen(
     onBack: () -> Unit,
     onGenerate: () -> Unit
 ) {
-    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = onBack) { Text("← Back to home", color = Violet) }
         Text("AI video generation", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
@@ -771,7 +771,7 @@ private fun AiVideoScreen(
             OutlinedButton(onClick = {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { LocalContext.current.startActivity(intent) }
+                runCatching { context.startActivity(intent) }
             }, modifier = Modifier.fillMaxWidth()) {
                 Text("Open video externally")
             }
