@@ -666,7 +666,7 @@ private fun HistoryScreen(
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("${item.sourceType} JOB • ${items.size - index}", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(item.prompt, color = Color.White, fontSize = 13.sp)
-                        Text("${item.language} • ${item.status} • ${item.jobId}", color = Muted, fontSize = 11.sp)
+                        Text("${item.language} • ${item.status} • ${item.durationSeconds}s • ${item.jobId}", color = Muted, fontSize = 11.sp)
                         item.videoUrl?.let { videoPath ->
                             TextButton(onClick = {
                                 val videoUri = if (videoPath.startsWith("http")) videoPath
@@ -752,7 +752,7 @@ private fun AiVideoScreen(
             Text(if (isGenerating) "Submitting…" else "Generate with RIKSDO free GPU")
         }
         if (isGenerating) {
-            Text("This request is active. Keep the app open while RIKSDO checks the provider job.", color = Muted, fontSize = 11.sp)
+            Text("This request is being sent to the connected free GPU worker.", color = Muted, fontSize = 11.sp)
         }
         if (jobId != null && outputUrl == null) {
             OutlinedButton(onClick = onCheckStatus, enabled = !isGenerating, modifier = Modifier.fillMaxWidth()) {
