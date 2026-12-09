@@ -42,7 +42,9 @@ class GenerateRequest(BaseModel):
 
 
 def authorize(authorization: str | None) -> None:
-    if API_KEY and authorization != f"Bearer {API_KEY}":
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="Worker authentication is disabled until RIKSDO_VIDEO_WORKER_TOKEN is configured")
+    if authorization != f"Bearer {API_KEY}":
         raise HTTPException(status_code=401, detail="Invalid worker token")
 
 
