@@ -22,11 +22,13 @@ For a small smoke-test set with the default validation split, use at least 3 cli
 
 ## Train
 
-Point the trainer at the generated training split:
+Train on the generated training split and evaluate validation loss after each epoch:
 
-    python train.py --data training-data/train --epochs 20 --steps 100
+    python train.py --data training-data/train --validation-data training-data/validation --epochs 20 --steps 100
 
-The validation split is retained separately for evaluation; the current trainer does not yet calculate validation metrics. Training needs a supported PyTorch environment. CUDA GPU training is strongly preferred; phone-only CPU training is not a practical route to a realistic video model.
+The trainer prints training and validation noise-prediction losses and saves resumable checkpoints. Continue an interrupted run with `--resume`. Use `--no-validation` only when no validation directory exists.
+
+Training needs a supported PyTorch environment. CUDA GPU training is strongly preferred; phone-only CPU training is not a practical route to a realistic video model. Three clips only verify that the pipeline runs; they cannot teach general-purpose video generation.
 
 ## Run the worker
 
