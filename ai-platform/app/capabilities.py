@@ -37,4 +37,3 @@ def all_capabilities(chat_enabled: bool) -> dict:
     result = {"chat": {"status": "configured" if chat_enabled else "disabled", "model": os.getenv("RIKSDO_MODEL_ID", "Qwen/Qwen3-0.6B"), "api": "/v1/chat/completions"}}
     result.update({name: capability_status(name) for name in WORKERS})
     return result
-"
