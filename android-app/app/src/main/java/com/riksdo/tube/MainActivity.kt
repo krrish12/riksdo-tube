@@ -4,6 +4,7 @@ import android.net.Uri
 import android.widget.MediaController
 import android.widget.VideoView
 import android.content.Intent
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -49,6 +50,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import retrofit2.HttpException
 import com.riksdo.tube.data.AiCapabilitiesResponse
@@ -90,6 +93,20 @@ private fun buildStoryboard(prompt: String): List<String> {
     )
 }
 
+private suspend fun cacheAiVideo(context: Context, url: String, jobId: String?): String {
+    require(url.startsWith("/api/v1/ai/media/")) { "AI video URL is not a private RIKSDO media route" }
+    val response = RiksdoApiClient.service.downloadMediaOutput(url)
+    return withContext(Dispatchers.IO) {
+        val safeId = jobId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,64}")) } ?: "latest"
+        val file = java.io.File(context.cacheDir, "riksdo-ai-$safeId.mp4")
+        response.use { body ->
+            body.byteStream().use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+        Uri.fromFile(file).toString()
+    }
+}
 private val supportedLanguages = listOf(
     "English", "తెలుగు", "हिन्दी", "தமிழ்", "ಕನ್ನಡ", "മലയാളം",
     "বাংলা", "मराठी", "ગુજરાતી", "ਪੰਜਾਬੀ", "ଓଡ଼ିଆ", "অসমীয়া", "اردو"
@@ -206,8 +223,7 @@ private fun RiksdoApp() {
                     val output = result["video_url"]?.toString() ?: result["output_url"]?.toString()
                     val progress = result["progress"]?.toString()
                     if (!output.isNullOrBlank()) {
-                        aiVideoOutputUrl = if (output.startsWith("https://") || output.startsWith("http://")) output
-                            else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + output
+                        aiVideoOutputUrl = cacheAiVideo(context, output, jobId)
                         aiVideoMessage = "RIKSDO free GPU worker returned a generated video."
                     } else if (status in listOf("failed", "error", "cancelled")) {
                         aiVideoMessage = "RIKSDO GPU worker reported $status: ${result["error"] ?: result["error_message"] ?: "No details supplied"}"
@@ -372,8 +388,7 @@ private fun RiksdoApp() {
                                         aiVideoJobId = jobId
                                         val output = result["video_url"]?.toString() ?: result["output_url"]?.toString()
                                         if (!output.isNullOrBlank()) {
-                                            aiVideoOutputUrl = if (output.startsWith("https://") || output.startsWith("http://")) output
-                                                else BuildConfig.RIKSDO_API_BASE_URL.trimEnd('/') + output
+                                            aiVideoOutputUrl = cacheAiVideo(context, output, jobId)
                                             aiVideoMessage = "RIKSDO worker completed the requested video."
                                         } else {
                                             val status = result["status"]?.toString() ?: "accepted"
