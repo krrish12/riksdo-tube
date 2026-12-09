@@ -98,15 +98,24 @@ def diffusion_schedule(steps: int, device: torch.device):
 
 @torch.no_grad()
 def sample_video(model: RiksdoVideoDiffusion, prompt: str, *, steps: int = 50,
-                 frames: int = 8, size: int = 64, device: str | torch.device = "cpu") -> torch.Tensor:
+                 frames: int = 8, size: int = 64, guidance_scale: float = 1.5,
+                 device: str | torch.device = "cpu") -> torch.Tensor:
     device = torch.device(device)
     model.eval().to(device)
+    if not 0.0 <= guidance_scale <= 5.0:
+        raise ValueError("guidance_scale must be between 0 and 5")
     tokens = tokenize(prompt, device)
+    unconditional_tokens = torch.zeros_like(tokens)
     video = torch.randn(1, 3, frames, size, size, device=device)
     beta, alpha, alpha_bar = diffusion_schedule(steps, device)
     for index in reversed(range(steps)):
         t = torch.full((1,), index, device=device, dtype=torch.long)
-        predicted_noise = model(video, t, tokens)
+        conditional_noise = model(video, t, tokens)
+        if guidance_scale == 1.0:
+            predicted_noise = conditional_noise
+        else:
+            unconditional_noise = model(video, t, unconditional_tokens)
+            predicted_noise = unconditional_noise + guidance_scale * (conditional_noise - unconditional_noise)
         a = alpha[index]
         ab = alpha_bar[index]
         video = (video - (1 - a) / torch.sqrt(1 - ab) * predicted_noise) / torch.sqrt(a)
