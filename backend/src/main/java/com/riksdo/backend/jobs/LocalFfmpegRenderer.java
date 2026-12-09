@@ -51,13 +51,9 @@ public class LocalFfmpegRenderer {
         try {
             Path concat = work.resolve("concat.txt");
             String[] cards = {
-                "RIKSDO TUBE | " + language + "
-" + wrap(prompt, 32, 3),
-                "THE STORY
-A cinematic sequence
-Smooth visual transitions",
-                "CREATED WITH RIKSDO TUBE
-Your idea. Your story."
+                "RIKSDO TUBE | " + language + "\n" + wrap(prompt, 32, 3),
+                "THE STORY\nA cinematic sequence\nSmooth visual transitions",
+                "CREATED WITH RIKSDO TUBE\nYour idea. Your story."
             };
             StringBuilder manifest = new StringBuilder();
             for (int i = 0; i < cards.length; i++) {
@@ -81,8 +77,7 @@ Your idea. Your story."
                         "-threads", "1", "-pix_fmt", "yuv420p", "-an",
                         "-movflags", "+faststart", segment.toString()),
                         work, jobId, "scene " + (i + 1));
-                manifest.append("file '").append(segment.toString().replace("'", "'\\''")).append("'
-");
+                manifest.append("file '").append(segment.toString().replace("'", "'\\''")).append("'\n");
             }
             Files.writeString(concat, manifest, StandardCharsets.UTF_8);
             Path silentVideo = work.resolve("silent-video.mp4");
@@ -120,8 +115,7 @@ Your idea. Your story."
     }
 
     private String narrationText(String prompt) {
-        String clean = prompt.replaceAll("[\\r\
-]+", " ").replaceAll("\\s+", " ").trim();
+        String clean = prompt.replaceAll("[\\r\\n]+", " ").replaceAll("\\s+", " ").trim();
         if (clean.length() > 150) clean = clean.substring(0, 147).replaceAll("\\s+\\S*$", "") + "...";
         return "Here is your story. " + clean;
     }
@@ -181,15 +175,13 @@ Your idea. Your story."
     }
 
     private String wrap(String value, int width, int maxLines) {
-        String[] words = value.replaceAll("[\\r\
-]+", " ").split("\\s+");
+        String[] words = value.replaceAll("[\\r\\n]+", " ").split("\\s+");
         StringBuilder out = new StringBuilder();
         StringBuilder line = new StringBuilder();
         int lines = 1;
         for (String word : words) {
             if (line.length() + word.length() + 1 > width && line.length() > 0) {
-                out.append(line).append("
-");
+                out.append(line).append("\n");
                 line.setLength(0);
                 if (++lines > maxLines) break;
             }
