@@ -49,7 +49,23 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
 
     @app.get("/capabilities")
     async def capabilities(request: Request):
-        return all_capabilities(bool(request.app.state.api_key))
+        payload = all_capabilities(bool(request.app.state.api_key))
+        async with httpx.AsyncClient(timeout=min(WORKER_TIMEOUT_SECONDS, 3.0)) as client:
+            async def probe(modality: str):
+                config = WORKERS[modality]
+                target = worker_url(modality)
+                if not target:
+                    payload[modality]["health"] = "not_configured"
+                    return
+                token = os.getenv(f"{config['env']}_TOKEN", "").strip()
+                headers = {"Authorization": f"Bearer {token}"} if token else {}
+                try:
+                    response = await client.get(f"{target.rstrip('/')}/health", headers=headers)
+                    payload[modality]["health"] = "healthy" if response.is_success else "unhealthy"
+                except httpx.HTTPError:
+                    payload[modality]["health"] = "unreachable"
+            await asyncio.gather(*(probe(modality) for modality in WORKERS))
+        return payload
 
     @app.post("/v1/chat/completions")
     async def chat(body: ChatCompletionRequest, request: Request):
