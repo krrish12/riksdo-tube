@@ -1,6 +1,6 @@
 package com.riksdo.backend.jobs;
 
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotBlank;\nimport jakarta.validation.constraints.Max;\nimport jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 
 public record CreateVideoJobRequest(
