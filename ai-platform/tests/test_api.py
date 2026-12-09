@@ -159,7 +159,7 @@ def test_media_job_status_requires_authentication():
 
 
 def test_media_job_status_rejects_invalid_job_id():
-    response = client.get("/v1/media/text_to_video/jobs/bad%2Fjob", headers=AUTH)
+    response = client.get("/v1/media/text_to_video/jobs/bad.job", headers=AUTH)
     assert response.status_code == 400
 
 
