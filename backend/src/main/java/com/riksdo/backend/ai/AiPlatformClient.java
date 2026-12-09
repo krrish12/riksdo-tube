@@ -146,3 +146,25 @@ public class AiPlatformClient {
     }
 
 
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> post(String path, Map<String, Object> payload, String serviceName) {
+        ensureConfigured();
+        try {
+            Map<String, Object> result = client.post()
+                .uri(path)
+                .headers(headers -> headers.setBearerAuth(apiKey))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(payload)
+                .retrieve()
+                .body(Map.class);
+            if (result == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, serviceName + " returned no response");
+            return result;
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, serviceName + " is unavailable or rejected the request", exception);
+        }
+    }
+
+    private void ensureConfigured() {
+        if (apiKey.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI service key is not configured");
+    }
+}
