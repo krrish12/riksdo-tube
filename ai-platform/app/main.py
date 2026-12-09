@@ -13,7 +13,6 @@ from fastapi.responses import JSONResponse
 
 from .capabilities import WORKERS, all_capabilities, worker_url
 from .engine import QwenChatEngine
-from .hf_zero_gpu import check_space, enabled as hf_video_enabled, generate_video as generate_hf_video
 from .schemas import ChatCompletionRequest, MediaTaskRequest
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -45,7 +44,6 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
     app.state.engine = engine or QwenChatEngine(MODEL_ID)
     app.state.api_key = api_key if api_key is not None else os.getenv("RIKSDO_AI_API_KEY", "")
     app.state.chat_enabled = os.getenv("RIKSDO_CHAT_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
-    app.state.hf_video_jobs = {}
 
     def authorize(request: Request) -> None:
         configured_key = request.app.state.api_key
@@ -72,9 +70,6 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
             async def probe(modality: str):
                 config = WORKERS[modality]
                 target = worker_url(modality)
-                if not target and modality == "text_to_video" and hf_video_enabled():
-                    payload[modality]["health"] = "healthy" if await check_space() else "unreachable"
-                    return
                 if not target:
                     payload[modality]["health"] = "not_configured"
                     return
@@ -111,31 +106,6 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         if worker_config is None:
             raise HTTPException(status_code=404, detail="Unknown AI modality")
         target = worker_url(modality)
-        if not target and modality == "text_to_video" and hf_video_enabled():
-            if not body.prompt or not body.prompt.strip():
-                raise HTTPException(status_code=422, detail="Text-to-video requires a non-empty prompt")
-            job_id = "ltx_" + uuid.uuid4().hex
-
-            async def run_ltx_job():
-                job = request.app.state.hf_video_jobs[job_id]
-                job["status"] = "processing"
-                try:
-                    job["output_url"] = await generate_hf_video(body.prompt.strip())
-                    job["status"] = "succeeded"
-                    job["progress"] = 100
-                except Exception as exc:
-                    logger.exception("LTX-2.3 ZeroGPU generation failed")
-                    job["status"] = "failed"
-                    job["error"] = str(exc)[:500]
-
-            request.app.state.hf_video_jobs[job_id] = {
-                "job_id": job_id,
-                "status": "queued",
-                "progress": 0,
-                "provider": "Lightricks LTX-2.3 Distilled / Hugging Face ZeroGPU",
-            }
-            asyncio.create_task(run_ltx_job())
-            return dict(request.app.state.hf_video_jobs[job_id])
         if not target:
             raise HTTPException(status_code=503, detail=f"{modality} model worker is not connected. Configure {worker_config['env']} to enable it.")
         worker_token = os.getenv(f"{worker_config['env']}_TOKEN", "").strip()
@@ -163,11 +133,6 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", job_id):
             raise HTTPException(status_code=400, detail="Invalid worker job ID")
         target = worker_url(modality)
-        if not target and modality == "text_to_video" and hf_video_enabled():
-            job = request.app.state.hf_video_jobs.get(job_id)
-            if job is None:
-                raise HTTPException(status_code=404, detail="Video job was not found on this AI platform instance")
-            return dict(job)
         if not target:
             raise HTTPException(status_code=503, detail=f"{modality} model worker is not connected")
         worker_token = os.getenv(f"{worker_config['env']}_TOKEN", "").strip()
