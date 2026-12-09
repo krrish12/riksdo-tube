@@ -42,11 +42,11 @@ class ClipDataset(Dataset):
         return video.permute(1, 0, 2, 3).clamp(-1, 1), prompt
 
 
-def diffusion_loss(model, clean, prompts, alpha_bar, steps, device):
+def diffusion_loss(model, clean, prompts, alpha_bar, steps, device, generator=None):
     clean = clean.to(device)
     batch = clean.shape[0]
-    t = torch.randint(0, steps, (batch,), device=device)
-    noise = torch.randn_like(clean)
+    t = torch.randint(0, steps, (batch,), device=device, generator=generator)
+    noise = torch.randn(clean.shape, device=device, dtype=clean.dtype, generator=generator)
     a_bar = alpha_bar[t].view(batch, 1, 1, 1, 1)
     noisy = torch.sqrt(a_bar) * clean + torch.sqrt(1 - a_bar) * noise
     tokens = torch.cat([tokenize(prompt, device) for prompt in prompts], dim=0)
@@ -59,8 +59,10 @@ def evaluate(model, loader, alpha_bar, steps, device):
     model.eval()
     total = 0.0
     batches = 0
+    # Fixed validation noise/timesteps make epoch-to-epoch loss comparable.
+    generator = torch.Generator(device=device).manual_seed(20261209)
     for clean, prompts in loader:
-        loss = diffusion_loss(model, clean, prompts, alpha_bar, steps, device)
+        loss = diffusion_loss(model, clean, prompts, alpha_bar, steps, device, generator)
         total += loss.item()
         batches += 1
     return total / max(1, batches)
@@ -134,8 +136,10 @@ def main():
 
         train_loss = total / max(1, len(loader))
         validation_loss = None
+        improved = False
         if validation_loader is not None:
             validation_loss = evaluate(model, validation_loader, alpha_bar, args.steps, device)
+            improved = validation_loss < best_validation_loss
             best_validation_loss = min(best_validation_loss, validation_loss)
             print(f"epoch={epoch + 1}/{args.epochs} train_loss={train_loss:.6f} "
                   f"validation_loss={validation_loss:.6f} best_validation_loss={best_validation_loss:.6f}")
@@ -147,7 +151,16 @@ def main():
                       "epoch": epoch + 1, "steps": args.steps,
                       "best_validation_loss": best_validation_loss,
                       "format": "riksdo-video-v0"}
-        torch.save(checkpoint, output)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        temporary = output.with_suffix(output.suffix + ".tmp")
+        torch.save(checkpoint, temporary)
+        temporary.replace(output)
+        if improved:
+            best_output = output.with_name(output.stem + ".best" + output.suffix)
+            best_temporary = best_output.with_suffix(best_output.suffix + ".tmp")
+            torch.save(checkpoint, best_temporary)
+            best_temporary.replace(best_output)
+            print(f"Saved best validation checkpoint: {best_output}")
         print(f"Saved resumable checkpoint: {output}")
 
     print(f"Training run complete: {output}")
