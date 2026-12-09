@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import retrofit2.HttpException
 import com.riksdo.tube.data.AiCapabilitiesResponse
 import com.riksdo.tube.data.CreateVideoJobRequest
 import com.riksdo.tube.data.RiksdoApiClient
@@ -378,7 +379,20 @@ private fun RiksdoApp() {
                                         aiVideoMessage += " • Still processing or no output URL returned."
                                     }
                                 } catch (error: Exception) {
-                                    aiVideoMessage = "Cloud video generation unavailable or request failed. Check server-side Agnes configuration and quota. Details: ${error.message ?: "request error"}"
+                                    val responseBody = (error as? HttpException)?.response()?.errorBody()?.string().orEmpty()
+                                    val combined = "${error.message.orEmpty()} ${responseBody}".lowercase()
+                                    aiVideoMessage = when {
+                                        "video_queue_full" in combined || "queue is full" in combined ->
+                                            "Agnes video queue is currently full. Your prompt was not generated. Please wait and retry later. No credits should be assumed consumed unless Agnes shows a charge."
+                                        "429" in combined || "rate limit" in combined || "quota" in combined ->
+                                            "Agnes rate limit or quota reached. Check your Agnes account quota before retrying."
+                                        "503" in combined || "service unavailable" in combined ->
+                                            "Agnes video service is temporarily unavailable. Please retry later."
+                                        responseBody.isNotBlank() ->
+                                            "Cloud video request failed: ${responseBody.take(500)}"
+                                        else ->
+                                            "Cloud video request failed: ${error.message ?: "network error"}. Check your connection and server status."
+                                    }
                                 } finally {
                                     aiVideoGenerating = false
                                 }
