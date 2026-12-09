@@ -1,0 +1,34 @@
+services:
+  riksdo-wan22-worker:
+    build:
+      context: ../..
+      dockerfile: ai-platform/video-model/Dockerfile
+    image: riksdo/wan22-worker:local
+    container_name: riksdo-wan22-worker
+    restart: unless-stopped
+    gpus: all
+    init: true
+    environment:
+      RIKSDO_VIDEO_WORKER_TOKEN: ${RIKSDO_VIDEO_WORKER_TOKEN:?Set RIKSDO_VIDEO_WORKER_TOKEN in .env}
+      WAN22_REPO_DIR: /opt/Wan2.2
+      WAN22_CHECKPOINT_DIR: /models/Wan2.2-TI2V-5B
+      RIKSDO_VIDEO_OUTPUT_DIR: /data/riksdo-video
+      WAN22_GENERATION_TIMEOUT_SECONDS: ${WAN22_GENERATION_TIMEOUT_SECONDS:-2700}
+      WAN22_ALLOWED_IMAGE_HOSTS: ${WAN22_ALLOWED_IMAGE_HOSTS:-}
+    volumes:
+      - ${WAN22_MODEL_DIR:-./models/Wan2.2-TI2V-5B}:/models/Wan2.2-TI2V-5B:ro
+      - ${RIKSDO_VIDEO_OUTPUT_DIR:-./outputs}:/data/riksdo-video
+    # Localhost-only by default. Use a TLS-authenticated tunnel/reverse proxy
+    # before connecting a remote Render gateway.
+    ports:
+      - "127.0.0.1:${RIKSDO_WORKER_PORT:-8091}:8091"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8091/health',timeout=5)); assert d['status']=='ready', d"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
