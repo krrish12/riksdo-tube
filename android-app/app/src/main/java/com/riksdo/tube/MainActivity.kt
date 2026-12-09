@@ -362,7 +362,7 @@ private fun RiksdoApp() {
                                             result = RiksdoApiClient.service.getCloudVideoJobStatus(jobId)
                                             status = result["status"]?.toString()?.lowercase() ?: "processing"
                                             val progress = result["progress"]?.toString()
-                                            output = result["output_url"]?.toString() ?: result["video_url"]?.toString()
+                                            output = result["video_url"]?.toString() ?: result["output_url"]?.toString()
                                             aiVideoMessage = "Generation status: $status" + (progress?.let { " • $it" } ?: "")
                                             if (!output.isNullOrBlank() || status in listOf("completed", "succeeded", "success", "failed", "error", "cancelled")) break
                                         }
