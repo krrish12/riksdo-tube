@@ -10,6 +10,12 @@ RIKSDO AI is the model-orchestration layer for the RIKSDO product. Chat, vision,
 - Text-to-video fallback: when RIKSDO_VIDEO_WORKER_URL is unset, the platform can submit real prompt-to-video jobs to Lightricks LTX-2.3 Distilled on its public Hugging Face ZeroGPU Space. This is a shared demo service with limited free quota, queue/sleep risk, temporary hosted outputs, and no production SLA. Prompts are sent to Hugging Face. Set RIKSDO_HF_VIDEO_ENABLED=false to disable it; a configured RIKSDO_VIDEO_WORKER_URL takes precedence.
 - Video: the existing FFmpeg renderer remains a basic storyboard renderer. It is not used as a substitute for a missing text-to-video model.
 
+## Render deployment
+
+The repository's `render.yaml` adds a free CPU-only web service named `riksdo-ai-platform` using `Dockerfile.proxy` and `requirements-proxy.txt`. This image only hosts the authenticated gateway and job-status API; it does not install PyTorch or run video diffusion locally. It disables local Qwen chat inference. Actual video inference is performed by the public LTX-2.3 ZeroGPU Space.
+
+The Blueprint generates `RIKSDO_AI_API_KEY` on the gateway and references the same value from the Spring Boot backend. It enables the backend AI routes and wires the gateway's Render HTTPS URL. Sync the Blueprint in Render after pushing to `main`; a GitHub commit alone does not prove the Render services have deployed. Render Free web services sleep after 15 minutes idle and share a limited monthly instance-hour allowance. Their ephemeral process memory means queued job state can be lost on restart.
+
 ## Worker configuration
 
 Configure a private worker URL per modality:
