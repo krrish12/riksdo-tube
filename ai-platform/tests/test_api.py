@@ -262,3 +262,18 @@ def test_builtin_ltx_video_capability_reports_live_space_health(monkeypatch):
     assert payload["text_to_video"]["worker_configured"] is True
     assert payload["text_to_video"]["health"] == "healthy"
     assert "shared, limited free quota" in payload["text_to_video"]["note"]
+
+
+def test_lightweight_gateway_disables_local_chat_but_keeps_video_enabled(monkeypatch):
+    from app.main import create_app
+
+    monkeypatch.setenv("RIKSDO_CHAT_ENABLED", "false")
+    monkeypatch.setenv("RIKSDO_HF_VIDEO_ENABLED", "true")
+    gateway = TestClient(create_app(FakeEngine(), api_key=API_KEY))
+    assert gateway.get("/capabilities").json()["chat"]["status"] == "disabled"
+    response = gateway.post(
+        "/v1/chat/completions",
+        headers=AUTH,
+        json={"messages": [{"role": "user", "content": "hello"}]},
+    )
+    assert response.status_code == 503
