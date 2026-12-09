@@ -10,7 +10,8 @@ class VideoJobStateTest {
     void textJobMovesFromQueuedThroughProcessingToCompleted() {
         VideoJob job = new VideoJob("A test story", "English", "TEXT", null, 15);
 
-        assertEquals(VideoJobStatus.QUEUED, job.getStatus());\n        assertEquals(15, job.getDurationSeconds());
+        assertEquals(VideoJobStatus.QUEUED, job.getStatus());
+        assertEquals(15, job.getDurationSeconds());
         job.markProcessing();
         assertEquals(VideoJobStatus.PROCESSING, job.getStatus());
 
