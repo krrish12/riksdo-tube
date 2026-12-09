@@ -29,7 +29,7 @@ public class VideoJobService {
         if (!sourceType.equals("TEXT") && !sourceType.equals("IMAGE")) {
             throw new IllegalArgumentException("sourceType must be TEXT or IMAGE");
         }
-        if (sourceType.equals("IMAGE") && (request.imageUrl() == null || request.imageUrl().isBlank())) {
+        int durationSeconds = request.durationSeconds() == null ? 15 : request.durationSeconds();\n        if (durationSeconds < 5 || durationSeconds > 60 || durationSeconds % 5 != 0) {\n            throw new IllegalArgumentException("durationSeconds must be 5 to 60 in 5-second increments");\n        }\n        if (sourceType.equals("IMAGE") && (request.imageUrl() == null || request.imageUrl().isBlank())) {
             throw new IllegalArgumentException("imageUrl is required for IMAGE jobs");
         }
         if (sourceType.equals("TEXT") && request.imageUrl() != null && !request.imageUrl().isBlank()) {
