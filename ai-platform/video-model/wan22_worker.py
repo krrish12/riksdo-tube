@@ -142,9 +142,20 @@ def download_input_image(image_url: str, destination: Path) -> Path:
     return destination
 
 
+def validate_duration_seconds(value: Any) -> int:
+    try:
+        duration = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("duration_seconds must be an integer from 5 to 60 in 5-second increments") from exc
+    if duration < 5 or duration > 60 or duration % 5 != 0:
+        raise ValueError("duration_seconds must be 5 to 60 in 5-second increments")
+    return duration
+
+
 def _run_job(job_id: str, modality: str, prompt: str, input_url: str | None, options: dict[str, Any]) -> None:
     output_file = OUTPUT_DIR / f"{job_id}.mp4"
     input_image = OUTPUT_DIR / f"{job_id}-input.jpg"
+    work_dir = OUTPUT_DIR / f"{job_id}-work"
     try:
         with generation_lock:
             with jobs_lock:
@@ -161,49 +172,95 @@ def _run_job(job_id: str, modality: str, prompt: str, input_url: str | None, opt
                 )
 
             OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+            work_dir.mkdir(parents=True, exist_ok=True)
             size = options.get("size", "1280*704")
             seed = int(options.get("seed", -1))
             sample_steps = options.get("sample_steps")
             if sample_steps is not None:
                 sample_steps = int(sample_steps)
-            image_file = None
+            duration_seconds = validate_duration_seconds(options.get("duration_seconds", 5))
+            segment_count = duration_seconds // 5
+            previous_segment = None
+            first_image = None
             if modality == "image_to_video":
                 if not input_url:
                     raise ValueError("image_to_video requires input_url")
-                image_file = download_input_image(input_url, input_image)
-            command = build_generation_command(prompt, output_file, size, seed, sample_steps, image_file)
-            completed = subprocess.run(
-                command,
-                cwd=str(WAN22_REPO_DIR),
-                capture_output=True,
-                text=True,
-                timeout=GENERATION_TIMEOUT_SECONDS,
-                check=False,
-            )
-            if completed.returncode != 0:
-                diagnostic = (completed.stderr or completed.stdout or "Wan2.2 process failed")[-1200:]
-                raise RuntimeError(diagnostic)
-            if not output_file.is_file() or output_file.stat().st_size == 0:
-                raise RuntimeError("Wan2.2 completed without producing the requested MP4 file")
+                first_image = download_input_image(input_url, input_image)
 
-        if input_image.exists():
-            input_image.unlink()
+            ffmpeg = __import__("imageio_ffmpeg").get_ffmpeg_exe()
+            segment_files: list[Path] = []
+            for index in range(segment_count):
+                segment_file = work_dir / f"segment-{index:02d}.mp4"
+                continuation_image = first_image if index == 0 else work_dir / f"continuation-{index:02d}.png"
+                if index > 0 and previous_segment is not None:
+                    frame_result = subprocess.run(
+                        [ffmpeg, "-y", "-sseof", "-0.15", "-i", str(previous_segment), "-frames:v", "1", str(continuation_image)],
+                        capture_output=True, text=True, timeout=90, check=False,
+                    )
+                    if frame_result.returncode != 0 or not continuation_image.is_file():
+                        raise RuntimeError("Could not extract the previous clip final frame for continuity")
+                continuation_prompt = prompt if index == 0 else (
+                    "Continue the exact same cinematic scene from the supplied starting frame. "
+                    "Preserve the same people, appearance, clothing, location, lighting and visual style; "
+                    "continue the action naturally without a scene reset. " + prompt
+                )
+                segment_seed = seed if seed < 0 else min(seed + index, 2_147_483_647)
+                command = build_generation_command(
+                    continuation_prompt, segment_file, size, segment_seed, sample_steps,
+                    continuation_image if continuation_image and continuation_image.is_file() else None,
+                )
+                completed = subprocess.run(
+                    command, cwd=str(WAN22_REPO_DIR), capture_output=True, text=True,
+                    timeout=GENERATION_TIMEOUT_SECONDS, check=False,
+                )
+                if completed.returncode != 0:
+                    diagnostic = (completed.stderr or completed.stdout or "Wan2.2 process failed")[-1200:]
+                    raise RuntimeError(f"Wan2.2 segment {index + 1}/{segment_count} failed: {diagnostic}")
+                if not segment_file.is_file() or segment_file.stat().st_size == 0:
+                    raise RuntimeError(f"Wan2.2 segment {index + 1} produced no MP4 file")
+                segment_files.append(segment_file)
+                previous_segment = segment_file
+                with jobs_lock:
+                    jobs[job_id].update({
+                        "progress": round((index + 1) / segment_count * 90),
+                        "segments_completed": index + 1,
+                        "segments_total": segment_count,
+                    })
+
+            manifest = work_dir / "concat.txt"
+            manifest.write_text("".join(f"file '{item.as_posix()}'\\n" for item in segment_files), encoding="utf-8")
+            composed = subprocess.run(
+                [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(manifest),
+                 "-t", str(duration_seconds), "-c:v", "libx264", "-preset", "veryfast",
+                 "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output_file)],
+                capture_output=True, text=True, timeout=600, check=False,
+            )
+            if composed.returncode != 0 or not output_file.is_file() or output_file.stat().st_size == 0:
+                diagnostic = (composed.stderr or composed.stdout or "FFmpeg composition failed")[-1200:]
+                raise RuntimeError(f"Final MP4 composition failed: {diagnostic}")
+
         with jobs_lock:
             jobs[job_id].update({
                 "status": "completed",
+                "progress": 100,
                 "video_url": f"/outputs/{job_id}.mp4",
                 "model": "Wan2.2-TI2V-5B",
                 "resolution": size,
+                "duration_seconds": duration_seconds,
+                "segments_total": segment_count,
             })
     except subprocess.TimeoutExpired:
         with jobs_lock:
-            jobs[job_id].update({"status": "failed", "error": "Generation exceeded the configured timeout"})
+            jobs[job_id].update({"status": "failed", "error": "Wan2.2 generation or composition exceeded the configured timeout"})
     except Exception as exc:
-        if input_image.exists():
-            input_image.unlink()
         with jobs_lock:
             jobs[job_id].update({"status": "failed", "error": str(exc)[:1200]})
-
+    finally:
+        if input_image.exists():
+            input_image.unlink()
+        if work_dir.exists():
+            import shutil
+            shutil.rmtree(work_dir, ignore_errors=True)
 
 @app.get("/health")
 def health():
@@ -247,6 +304,7 @@ def generate(
 
     options = dict(body.options)
     try:
+        duration_seconds = validate_duration_seconds(options.get("duration_seconds", 5))
         size = options.get("size", "1280*704")
         seed = int(options.get("seed", -1))
         steps = options.get("sample_steps")
@@ -262,6 +320,8 @@ def generate(
             "job_id": job_id,
             "status": "queued",
             "model": "Wan2.2-TI2V-5B",
+            "duration_seconds": duration_seconds,
+            "segments_total": duration_seconds // 5,
         }
     background_tasks.add_task(_run_job, job_id, body.modality, body.prompt, body.input_url, options)
     return dict(jobs[job_id])
