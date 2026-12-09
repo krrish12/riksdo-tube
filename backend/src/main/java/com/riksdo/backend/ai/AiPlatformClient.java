@@ -78,6 +78,30 @@ public class AiPlatformClient {
     }
 
     @SuppressWarnings("unchecked")
+    public Map<String, Object> mediaJobStatus(String modality, String jobId) {
+        if (!List.of("vision", "speech_to_text", "text_to_speech", "text_to_video", "image_to_video").contains(modality)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown AI modality");
+        }
+        if (jobId == null || !jobId.matches("[A-Za-z0-9_-]{1,128}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid worker job ID");
+        }
+        ensureConfigured();
+        try {
+            Map<String, Object> result = client.get()
+                .uri("/v1/media/{modality}/jobs/{jobId}", modality, jobId)
+                .headers(headers -> headers.setBearerAuth(apiKey))
+                .retrieve()
+                .body(Map.class);
+            if (result == null) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI returned no job status");
+            }
+            return result;
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "RIKSDO AI job status is unavailable", exception);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
     private Map<String, Object> post(String path, Map<String, Object> payload, String serviceName) {
         ensureConfigured();
         try {
