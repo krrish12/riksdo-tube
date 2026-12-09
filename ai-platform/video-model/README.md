@@ -18,7 +18,7 @@ The current baseline learns from 8 RGB frames at 64x64 with hashed-token text co
 
 The script validates each row, samples 8 frames uniformly across each clip, resizes to 64x64, normalizes RGB to [-1, 1], and writes paired `.pt` and `.txt` files into `training-data/train/` and `training-data/validation/`. It also writes `training-data/dataset-index.csv` with rights/source metadata. Invalid rows are skipped and reported.
 
-For a small smoke-test set, use at least 2 clips. This is only enough to verify the pipeline, not to train a useful generative model. For real research, use thousands or more varied clips with accurate captions, after verifying each source's license and terms.
+For a small smoke-test set with the default validation split, use at least 3 clips. This is only enough to verify the pipeline, not to train a useful generative model. For real research, use thousands or more varied clips with accurate captions, after verifying each source's license and terms.
 
 ## Train
 
