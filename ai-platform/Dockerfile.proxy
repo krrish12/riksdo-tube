@@ -1,0 +1,15 @@
+# Lightweight CPU gateway; actual video diffusion runs on Hugging Face ZeroGPU.
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    RIKSDO_CHAT_ENABLED=false \
+    RIKSDO_HF_VIDEO_ENABLED=true
+
+WORKDIR /app
+COPY ai-platform/requirements-proxy.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+COPY ai-platform/app ./app
+
+EXPOSE 10000
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"]
