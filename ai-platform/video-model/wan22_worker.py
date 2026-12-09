@@ -42,10 +42,16 @@ def authorize(authorization: str | None) -> None:
         raise HTTPException(status_code=401, detail="Invalid worker token")
 
 
+def checkpoint_weights_ready() -> bool:
+    if not WAN22_CHECKPOINT_DIR.is_dir():
+        return False
+    weight_suffixes = {".safetensors", ".pth", ".pt", ".bin"}
+    return any(item.is_file() and item.suffix.lower() in weight_suffixes
+               for item in WAN22_CHECKPOINT_DIR.rglob("*"))
+
+
 def wan22_paths_ready() -> bool:
-    return (WAN22_REPO_DIR / "generate.py").is_file() and WAN22_CHECKPOINT_DIR.is_dir() and any(
-        item.is_file() for item in WAN22_CHECKPOINT_DIR.rglob("*")
-    )
+    return (WAN22_REPO_DIR / "generate.py").is_file() and checkpoint_weights_ready()
 
 
 def gpu_status() -> dict[str, Any]:
@@ -155,9 +161,7 @@ def health():
         "status": "ready" if ready and gpu["available"] and gpu["vram_gb"] >= 24 else "not_ready",
         "model": "Wan2.2-TI2V-5B",
         "source_ready": (WAN22_REPO_DIR / "generate.py").is_file(),
-        "checkpoint_ready": WAN22_CHECKPOINT_DIR.is_dir() and any(
-            item.is_file() for item in WAN22_CHECKPOINT_DIR.rglob("*")
-        ) if WAN22_CHECKPOINT_DIR.is_dir() else False,
+        "checkpoint_ready": checkpoint_weights_ready(),
         "gpu": gpu,
         "minimum_vram_gb": 24,
         "local_inference_only": True,
