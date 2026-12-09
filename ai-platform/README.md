@@ -61,7 +61,7 @@ The gateway tests use a fake chat engine and do not download model weights or re
 
 RIKSDO also provides an optional server-side adapter for a remote video-generation GPU provider. This does not make the RIKSDO host a GPU server: the provider performs inference on its own GPUs, while RIKSDO authenticates the app, submits jobs, and exposes normalized job status.
 
-Configure `AGNES_API_KEY` as a server-side secret in the AI service environment. Never put this key in Android code, Git, or API responses. Optional `AGNES_API_BASE` defaults to `https://apihub.agnes-ai.com`.
+Configure `AGNES_API_KEY` as a server-side secret in the AI service environment. Never put this key in Android code, Git, or API responses. Optional `AGNES_BASE_URL` (or legacy `AGNES_API_BASE`) defaults to `https://apihub.agnes-ai.com`.
 
 - `POST /v1/gpu/video/generate` — accepts `prompt`, optional `model` (defaults to `agnes-video-2.5-flash`), `seconds` (4–12), `aspect_ratio`, and optional HTTPS `image_url`. Returns a provider `job_id` and initial status.
 - `GET /v1/gpu/video/jobs/{job_id}` — polls provider status and returns a normalized `video_url` when complete.
