@@ -30,7 +30,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CardDefaults\nimport androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -383,11 +383,11 @@ private fun RiksdoApp() {
                                     val combined = "${error.message.orEmpty()} ${responseBody}".lowercase()
                                     aiVideoMessage = when {
                                         "video_queue_full" in combined || "queue is full" in combined ->
-                                            "Agnes video queue is currently full. Your prompt was not generated. Please wait and retry later. No credits should be assumed consumed unless Agnes shows a charge."
+                                            "fal.ai queue is currently busy. Your video was not generated; check job status before retrying."
                                         "429" in combined || "rate limit" in combined || "quota" in combined ->
-                                            "Agnes rate limit or quota reached. Check your Agnes account quota before retrying."
+                                            "fal.ai rate limit or account credit limit reached. Check your fal.ai account before retrying."
                                         "503" in combined || "service unavailable" in combined ->
-                                            "Agnes video service is temporarily unavailable. Please retry later."
+                                            "fal.ai video service is temporarily unavailable. Please check status before retrying."
                                         responseBody.isNotBlank() ->
                                             "Cloud video request failed: ${responseBody.take(500)}"
                                         else ->
@@ -730,7 +730,7 @@ private fun AiVideoScreen(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = onBack) { Text("← Back to home", color = Violet) }
         Text("AI video generation", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Text("Sends a real Wan 2.7 text-to-video request through fal.ai. Provider usage is prepaid and can cost money. Review the displayed estimate before generating. No storyboard fallback is presented as AI footage.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+        Text("Sends a real Wan 2.7 text-to-video request through fal.ai. Review the live price and explicitly acknowledge the cost before generation. No storyboard fallback is presented as AI footage.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
         OutlinedTextField(
             value = prompt,
             onValueChange = onPromptChange,
@@ -739,7 +739,7 @@ private fun AiVideoScreen(
             placeholder = { Text("Describe the video you want to generate…") },
             shape = RoundedCornerShape(16.dp)
         )
-        Button(onClick = onGenerate, enabled = prompt.isNotBlank() && !isGenerating, modifier = Modifier.fillMaxWidth()) {
+        Text(priceEstimate?.let { "Estimated generation cost: $it" } ?: priceMessage, color = Muted, fontSize = 12.sp)\n        Text("fal.ai uses prepaid credits. Generation is not free.", color = Color(0xFFFFC27A), fontSize = 11.sp)\n        Row(verticalAlignment = Alignment.CenterVertically) {\n            Checkbox(checked = costAcknowledged, onCheckedChange = { costAcknowledged = it }, enabled = priceEstimate != null && !isGenerating)\n            Text("I reviewed the estimate and authorize this generation.", color = Color.White, fontSize = 11.sp)\n        }\n        Button(onClick = { onGenerate(costAcknowledged) }, enabled = prompt.isNotBlank() && !isGenerating && priceEstimate != null && costAcknowledged, modifier = Modifier.fillMaxWidth()) {
             Text(if (isGenerating) "Generating… please wait" else "Generate with cloud AI")
         }
         if (isGenerating) {
