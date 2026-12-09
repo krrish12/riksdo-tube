@@ -157,4 +157,4 @@ def test_video_output_requires_worker_token(tmp_path, monkeypatch):
     else:
         raise AssertionError("video output must require authentication")
     response = wan22.output_file("sample.mp4", "Bearer worker-secret")
-    assert response.path == str(tmp_path / "sample.mp4")
+    assert Path(response.path) == tmp_path / "sample.mp4"
