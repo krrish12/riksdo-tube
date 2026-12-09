@@ -106,3 +106,22 @@ def test_capabilities_report_chat_disabled_without_service_key():
 def test_chat_rejects_incorrect_bearer_token():
     response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer definitely-wrong"}, json={"messages": [{"role": "user", "content": "Hello"}]})
     assert response.status_code == 401
+
+
+def test_worker_timeouts_allow_long_video_generation(monkeypatch):
+    from app.main import worker_timeout_seconds
+
+    assert worker_timeout_seconds("text_to_video") == 900
+    assert worker_timeout_seconds("image_to_video") == 900
+    assert worker_timeout_seconds("text_to_speech") == 180
+    assert worker_timeout_seconds("speech_to_text") == 300
+    assert worker_timeout_seconds("vision") == 120
+
+
+def test_worker_timeout_can_be_overridden_per_modality(monkeypatch):
+    from app.main import worker_timeout_seconds
+
+    monkeypatch.setenv("RIKSDO_TEXT_TO_VIDEO_WORKER_TIMEOUT_SECONDS", "1200")
+    assert worker_timeout_seconds("text_to_video") == 1200
+    monkeypatch.setenv("RIKSDO_TEXT_TO_VIDEO_WORKER_TIMEOUT_SECONDS", "0")
+    assert worker_timeout_seconds("text_to_video") == 1
