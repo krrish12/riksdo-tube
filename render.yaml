@@ -33,7 +33,10 @@ services:
       - key: RIKSDO_AI_ENABLED
         value: "true"
       - key: RIKSDO_AI_BASE_URL
-        value: http://riksdo-ai-platform:10000
+        fromService:
+          name: riksdo-ai-platform
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
       - key: RIKSDO_AI_API_KEY
         fromService:
           name: riksdo-ai-platform
