@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from .capabilities import WORKERS, all_capabilities, worker_url
 from .engine import QwenChatEngine
 from .schemas import ChatCompletionRequest, MediaTaskRequest
-from .agnes_video import CloudVideoRequest, get_video_job, submit_video
+from .fal_video import FalVideoRequest, get_video_job, provider_status, submit_video
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("riksdo.ai")
