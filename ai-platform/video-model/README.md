@@ -71,3 +71,19 @@ The worker checks GPU availability and VRAM before accepting jobs. It returns an
 ## Experimental native model
 
 `model.py` and `train.py` remain an independent RIKSDO research prototype. Its tiny 64x64, 8-frame architecture is not a cinematic generator and should not be selected as the production video backend.
+
+
+## Zero-worker provider option: Zhipu CogVideoX-Flash
+
+RIKSDO also supports an optional direct API route for **CogVideoX-Flash**. This does not require AWS, Colab, a GPU worker, or a local model process. It is a provider-hosted generative video model, not a slideshow renderer. The BigModel API documents asynchronous video creation at `POST /api/paas/v4/videos/generations`, followed by `GET /api/paas/v4/async-result/{id}`; the free model listing identifies `cogvideox-flash` as the free tier. See [video API docs](https://docs.bigmodel.cn/api-reference/模型-api/视频生成异步), [async result docs](https://docs.bigmodel.cn/api-reference/模型-api/查询异步结果), and [CogVideoX-Flash model page](https://docs.bigmodel.cn/cn/guide/models/free/cogvideox-flash).
+
+### Enable it
+
+Set these environment variables on the RIKSDO AI platform service (Render):
+- `RIKSDO_VIDEO_PROVIDER=zhipu`
+- `RIKSDO_ZHIPU_VIDEO_MODEL=cogvideox-flash`
+- `ZHIPU_API_KEY=<your private BigModel API key>`
+
+Keep the API key in Render Environment, never in GitHub or the Android app. No paid model fallback is implemented. The adapter only permits `cogvideox-flash` and accepts 5- or 10-second text prompts (512 characters maximum). It returns an asynchronous job ID; poll the existing media job endpoint until complete, then stream the MP4 through the authenticated RIKSDO gateway.
+
+**Free-tier caveat:** public model listings identify CogVideoX-Flash as free, but account eligibility, geographic restrictions, concurrency/rate limits and quota are controlled by BigModel and must be checked in the account console. A configured API key is not proof of successful generation. Do not add payment details or switch to paid models. The integration is not considered production-verified until an actual MP4 has been generated and downloaded successfully.
