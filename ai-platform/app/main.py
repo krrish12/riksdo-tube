@@ -119,6 +119,18 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         worker_config = WORKERS.get(modality)
         if worker_config is None:
             raise HTTPException(status_code=404, detail="Unknown AI modality")
+        if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "zhipu":
+            from .zhipu_video import create_video_task
+            try:
+                return await create_video_task(body)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            except httpx.HTTPStatusError as exc:
+                logger.warning("Zhipu video API returned HTTP %s", exc.response.status_code)
+                raise HTTPException(status_code=502, detail="Video provider rejected the request; check provider account access and free quota.") from exc
+            except httpx.HTTPError as exc:
+                logger.exception("Zhipu video request failed")
+                raise HTTPException(status_code=503, detail="Video provider is unreachable") from exc
         target = worker_url(modality)
         if not target:
             raise HTTPException(status_code=503, detail=f"{modality} model worker is not connected. Configure {worker_config['env']} to enable it.")
@@ -146,6 +158,14 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
             raise HTTPException(status_code=404, detail="Unknown AI modality")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", job_id):
             raise HTTPException(status_code=400, detail="Invalid worker job ID")
+        if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "zhipu" and job_id.startswith("zai_"):
+            from .zhipu_video import get_video_task
+            try:
+                return await get_video_task(job_id[4:])
+            except httpx.HTTPStatusError as exc:
+                raise HTTPException(status_code=502, detail="Video provider status check failed") from exc
+            except httpx.HTTPError as exc:
+                raise HTTPException(status_code=503, detail="Video provider is unreachable") from exc
         target = worker_url(modality)
         if not target:
             raise HTTPException(status_code=503, detail=f"{modality} model worker is not connected")
@@ -167,6 +187,31 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
             logger.exception("%s worker status request failed", modality)
             raise HTTPException(status_code=503, detail=f"{modality} worker is unreachable or returned invalid JSON") from exc
 
+
+    @app.get("/v1/media/text_to_video/provider-outputs/{job_id}")
+    async def zhipu_video_output(job_id: str, request: Request):
+        authorize(request)
+        if os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() != "zhipu" or not re.fullmatch(r"zai_[A-Za-z0-9_-]{1,128}", job_id):
+            raise HTTPException(status_code=404, detail="Provider video output not found")
+        from .zhipu_video import fetch_video_result
+        try:
+            video_url = await fetch_video_result(job_id[4:])
+            async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
+                upstream = await client.send(client.build_request("GET", video_url), stream=True)
+                if not upstream.is_success:
+                    await upstream.aclose()
+                    raise HTTPException(status_code=502, detail="Provider video download failed")
+        except HTTPException:
+            raise
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=503, detail="Provider video output is unreachable") from exc
+        async def stream_provider_video():
+            try:
+                async for chunk in upstream.aiter_bytes():
+                    yield chunk
+            finally:
+                await upstream.aclose()
+        return StreamingResponse(stream_provider_video(), media_type="video/mp4", headers={"Content-Disposition": 'inline; filename="riksdo-generated.mp4"'})
 
     @app.get("/v1/media/{modality}/outputs/{filename}")
     async def media_output(modality: str, filename: str, request: Request):
