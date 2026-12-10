@@ -27,6 +27,10 @@ class MediaTaskRequest(BaseModel):
     prompt: str | None = Field(default=None, max_length=8000)
     language: str | None = Field(default=None, max_length=40)
     input_url: str | None = Field(default=None, max_length=2048)
+    duration_seconds: int | None = Field(default=None, ge=5, le=60)
+    size: str | None = Field(default=None, max_length=32)
+    aspect_ratio: str | None = Field(default=None, max_length=16)
+    with_audio: bool = False
     options: dict[str, str | int | float | bool] = Field(default_factory=dict)
 
     @model_validator(mode="after")
