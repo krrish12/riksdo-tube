@@ -79,6 +79,9 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         async with httpx.AsyncClient(timeout=min(WORKER_TIMEOUT_SECONDS, 3.0)) as client:
             async def probe(modality: str):
                 config = WORKERS[modality]
+                if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "zhipu":
+                    payload[modality]["health"] = "configured_not_tested" if os.getenv("ZHIPU_API_KEY", "").strip() else "missing_api_key"
+                    return
                 target = worker_url(modality)
                 if not target:
                     payload[modality]["health"] = "not_configured"
