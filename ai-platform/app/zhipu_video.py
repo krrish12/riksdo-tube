@@ -29,7 +29,7 @@ async def create_video_task(body) -> dict:
     if body.input_url:
         raise ValueError("This provider integration currently supports text-to-video only.")
     options = body.options or {}
-    duration = int(options.get("duration_seconds", options.get("duration", 5)))
+    duration = int(body.duration_seconds or options.get("duration_seconds", options.get("duration", 5)))
     if duration not in (5, 10):
         raise ValueError("CogVideoX-Flash integration supports 5- or 10-second clips.")
     payload = {
@@ -37,9 +37,9 @@ async def create_video_task(body) -> dict:
         "prompt": prompt,
         "duration": duration,
         "quality": "quality",
-        "with_audio": bool(options.get("with_audio", False)),
+        "with_audio": bool(body.with_audio or options.get("with_audio", False)),
     }
-    size = options.get("size")
+    size = body.size or options.get("size")
     if size in ("1920x1080", "1280x720", "720x1280"):
         payload["size"] = size
     async with httpx.AsyncClient(timeout=60.0) as client:
