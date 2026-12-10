@@ -196,14 +196,17 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         from .zhipu_video import fetch_video_result
         try:
             video_url = await fetch_video_result(job_id[4:])
-            async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
-                upstream = await client.send(client.build_request("GET", video_url), stream=True)
-                if not upstream.is_success:
-                    await upstream.aclose()
-                    raise HTTPException(status_code=502, detail="Provider video download failed")
+            client = httpx.AsyncClient(timeout=None, follow_redirects=True)
+            upstream = await client.send(client.build_request("GET", video_url), stream=True)
+            if not upstream.is_success:
+                await upstream.aclose()
+                await client.aclose()
+                raise HTTPException(status_code=502, detail="Provider video download failed")
         except HTTPException:
             raise
         except httpx.HTTPError as exc:
+            if "client" in locals():
+                await client.aclose()
             raise HTTPException(status_code=503, detail="Provider video output is unreachable") from exc
         async def stream_provider_video():
             try:
@@ -211,6 +214,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
                     yield chunk
             finally:
                 await upstream.aclose()
+                await client.aclose()
         return StreamingResponse(stream_provider_video(), media_type="video/mp4", headers={"Content-Disposition": 'inline; filename="riksdo-generated.mp4"'})
 
     @app.get("/v1/media/{modality}/outputs/{filename}")
