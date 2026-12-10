@@ -21,6 +21,19 @@ def worker_url(modality: str) -> str:
 def capability_status(modality: str) -> dict:
     config = WORKERS[modality]
     url = worker_url(modality)
+    if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "zhipu":
+        configured = bool(os.getenv("ZHIPU_API_KEY", "").strip())
+        return {
+            "status": "configured" if configured else "unavailable",
+            "candidate": "Zhipu CogVideoX-Flash (free model tier)",
+            "description": "Natural text-to-video generation through the provider's asynchronous video API.",
+            "worker_configured": configured,
+            "provider": "zhipu",
+            "model": os.getenv("RIKSDO_ZHIPU_VIDEO_MODEL", "cogvideox-flash"),
+            "required_env": "ZHIPU_API_KEY",
+            "api": f"/v1/media/{modality}",
+            "note": "API key is configured; account eligibility, free quota and successful generation still require a real test." if configured else "Set ZHIPU_API_KEY privately. No paid model fallback is enabled.",
+        }
     configured = bool(url)
     return {
         "status": "configured" if configured else "unavailable",
