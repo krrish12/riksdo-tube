@@ -12,6 +12,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.*;
+import java.io.InputStream;
+import java.io.IOException;
+import java.nio.file.Path;
 
 @Service
 public class ComputeService {
@@ -92,12 +95,12 @@ public class ComputeService {
     }
 
     @Transactional
-    public Map<String,Object> storeArtifact(String workerId, UUID jobId, byte[] mp4) {
+    public Map<String,Object> storeArtifact(String workerId, UUID jobId, InputStream mp4, long size) {
         ensureWorker(workerId);
         Integer owned = jdbc.queryForObject("SELECT count(*) FROM compute_jobs WHERE job_id=? AND worker_id=? AND status='RUNNING'", Integer.class, jobId, workerId);
         if (owned == null || owned == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Job is not running on this worker");
         try {
-            Map<String,Object> artifact = artifactStorage.save(jobId, mp4);
+            Map<String,Object> artifact = artifactStorage.save(jobId, mp4, size);
             jdbc.update("UPDATE compute_jobs SET result=COALESCE(result,'{}'::jsonb) || ?::jsonb WHERE job_id=? AND worker_id=?",
                 json(artifact), jobId, workerId);
             return artifact;
@@ -134,12 +137,26 @@ public class ComputeService {
         if (result instanceof org.postgresql.util.PGobject pg && pg.getValue() != null) {
             try {
                 JsonNode resultNode = mapper.readTree(pg.getValue());
-                if (resultNode.hasNonNull("artifact_key")) row.put("video_url", artifactStorage.downloadUrl(resultNode.get("artifact_key").asText()));
+                if (resultNode.hasNonNull("artifact_path")) {
+                    row.remove("result");
+                    row.put("video_available", artifactStorage.resolve(id) != null);
+                    row.put("video_url", "/api/v1/compute/jobs/" + id + "/video");
+                }
             } catch (Exception ignored) { }
-        } else if (result instanceof Map<?,?> resultMap && resultMap.get("artifact_key") != null) {
-            row.put("video_url", artifactStorage.downloadUrl(String.valueOf(resultMap.get("artifact_key"))));
+        } else if (result instanceof Map<?,?> resultMap && resultMap.get("artifact_path") != null) {
+            row.remove("result");
+            row.put("video_available", artifactStorage.resolve(id) != null);
+            row.put("video_url", "/api/v1/compute/jobs/" + id + "/video");
         }
         return row;
+    }
+
+    public Path downloadArtifact(UUID id, UUID userId) {
+        Integer owned = jdbc.queryForObject("SELECT count(*) FROM compute_jobs WHERE job_id=? AND user_id=?", Integer.class, id, userId);
+        if (owned == null || owned == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Compute job not found");
+        Path path = artifactStorage.resolve(id);
+        if (path == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Generated video is not available on this server. It may have expired after a restart.");
+        return path;
     }
 
     private void ensureWorker(String id) {
