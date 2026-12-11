@@ -32,6 +32,16 @@ services:
         sync: false
       - key: RIKSDO_COMPUTE_WORKER_TOKEN
         sync: false
+      - key: RIKSDO_S3_BUCKET
+        sync: false
+      - key: RIKSDO_S3_REGION
+        value: auto
+      - key: RIKSDO_S3_ENDPOINT
+        sync: false
+      - key: RIKSDO_S3_ACCESS_KEY
+        sync: false
+      - key: RIKSDO_S3_SECRET_KEY
+        sync: false
       - key: RIKSDO_AI_ENABLED
         value: "true"
       - key: RIKSDO_AI_BASE_URL
