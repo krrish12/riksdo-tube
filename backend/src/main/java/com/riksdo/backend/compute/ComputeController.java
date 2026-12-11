@@ -31,14 +31,14 @@ public class ComputeController {
     @PostMapping("/jobs")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Map<String, Object> submit(@Valid @RequestBody SubmitJob body, HttpServletRequest request) {
-        AuthenticatedUser.require(request);
-        return service.submit(body.modality(), body.payload());
+        UUID userId = AuthenticatedUser.require(request);
+        return service.submit(userId, body.modality(), body.payload());
     }
 
     @GetMapping("/jobs/{jobId}")
     public Map<String, Object> job(@PathVariable UUID jobId, HttpServletRequest request) {
-        AuthenticatedUser.require(request);
-        return service.job(jobId);
+        UUID userId = AuthenticatedUser.require(request);
+        return service.job(jobId, userId);
     }
 
     @PostMapping("/workers/register")
