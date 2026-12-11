@@ -82,7 +82,7 @@ public class ComputeService {
         String sql = "SELECT job_id,modality,payload FROM compute_jobs WHERE status='QUEUED' AND modality IN (" +
             placeholders + ") ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1";
         List<Map<String,Object>> rows=jdbc.queryForList(sql, supported.toArray());
-        if(rows.isEmpty()) return Map.of("job", (Object)null,"status","IDLE");
+        if(rows.isEmpty()) { Map<String,Object> idle = new LinkedHashMap<>(); idle.put("job", null); idle.put("status", "IDLE"); return idle; }
         Map<String,Object> row=rows.get(0);
         UUID id=(UUID)row.get("job_id");
         jdbc.update("UPDATE compute_jobs SET status='RUNNING',worker_id=?,claimed_at=now() WHERE job_id=?",workerId,id);
