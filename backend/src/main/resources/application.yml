@@ -39,3 +39,6 @@ riksdo:
     base-url: ${RIKSDO_AI_BASE_URL:http://localhost:8090}
     model: ${RIKSDO_AI_MODEL:Qwen/Qwen3-0.6B}
     api-key: ${RIKSDO_AI_API_KEY:}
+
+  compute:
+    worker-token: ${RIKSDO_COMPUTE_WORKER_TOKEN:}
