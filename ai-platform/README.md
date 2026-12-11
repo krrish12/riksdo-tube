@@ -11,6 +11,31 @@ RIKSDO AI is the orchestration and inference API for models operated by RIKSDO. 
 - The default RIKSDO-owned worker routes never silently fall back to Hugging Face or hosted demos. An explicitly configured optional Agnes cloud-video adapter is documented below; it uses the provider GPU, not RIKSDO-owned inference hardware.
 - FFmpeg renderer: retained for basic editing/assembly only. It is not generative AI footage.
 
+
+## Open-weight model selector and validator
+
+The authenticated registry is available at `/v1/open-weights/models`. It currently lists:
+- `wan21-t2v-1.3b` — Apache-2.0, 8.5 GiB screening threshold (12 GiB recommended; upstream reports 8.19 GiB), 480p profile.
+- `wan22-ti2v-5b` — Apache-2.0, 24 GiB minimum VRAM, 720p profile.
+
+Selection is metadata-only and does not download weights, contact a hosted inference service, or claim that a model is installed. Submit the GPU's available VRAM to `POST /v1/open-weights/select`:
+
+    {"available_vram_gib": 15, "modality": "text_to_video"}
+
+Then validate the selected model against the configured RIKSDO-owned worker:
+
+    {"model_id": "wan21-t2v-1.3b"}
+
+Use `POST /v1/open-weights/validate`. The validator probes only `RIKSDO_VIDEO_WORKER_URL/health` (and its optional `RIKSDO_VIDEO_WORKER_URL_TOKEN`); clients cannot supply a URL. It checks exact model ID, worker ready state, CUDA availability, reported VRAM, and modality capability. A failed check means the model is rejected and generation must remain disabled.
+
+These VRAM values are conservative catalog screening thresholds, not a guarantee of successful inference. Actual generation must still be benchmarked on the target GPU. The the current deployed Diffusers runner is not yet adapted to the official local-checkpoint profile in this registry; selection does not switch or install a runner automatically. Weights must be staged locally from the model's permitted distribution source; the selector does not use Hugging Face or any hosted inference API. Model downloads and inference remain on RIKSDO-controlled workers only. The registry is curated metadata, not a live license audit; review each upstream model license before redistribution or commercial use.
+
+Run tests:
+
+    cd ai-platform
+    pip install -r requirements.txt -r test-requirements.txt
+    pytest -q tests/test_open_weights.py
+
 ## RIKSDO Video v0
 
 The new prototype is a small text-conditioned 3D diffusion denoiser trained from scratch. It includes a model architecture, training loop, video-to-dataset preparation utility, GPU worker container, inference API, and shape/tokenizer tests. Its first target is only 8 frames at 64x64 pixels. This is a research baseline, not a cinematic production model, and its hashed-token text conditioning is deliberately simple.
