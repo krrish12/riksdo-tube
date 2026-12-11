@@ -30,6 +30,8 @@ services:
           property: password
       - key: RIKSDO_RENDERER_TOKEN
         sync: false
+      - key: RIKSDO_COMPUTE_WORKER_TOKEN
+        sync: false
       - key: RIKSDO_AI_ENABLED
         value: "true"
       - key: RIKSDO_AI_BASE_URL

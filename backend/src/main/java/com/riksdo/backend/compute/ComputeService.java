@@ -1,0 +1,123 @@
+package com.riksdo.backend.compute;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.*;
+
+@Service
+public class ComputeService {
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+    private final String workerToken;
+
+    public ComputeService(JdbcTemplate jdbc, ObjectMapper mapper,
+                          @Value("${riksdo.compute.worker-token:}") String workerToken) {
+        this.jdbc = jdbc; this.mapper = mapper; this.workerToken = workerToken;
+    }
+
+    public void authorizeWorker(String header) {
+        if (workerToken.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Compute worker registration is not configured");
+        String supplied = header != null && header.startsWith("Bearer ") ? header.substring(7) : "";
+        if (!MessageDigest.isEqual(workerToken.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                                   supplied.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid compute worker token");
+    }
+
+    public Map<String,Object> status() {
+        Integer online = jdbc.queryForObject("SELECT count(*) FROM compute_workers WHERE status='ONLINE' AND last_heartbeat_at > now() - interval '90 seconds'", Integer.class);
+        Integer queued = jdbc.queryForObject("SELECT count(*) FROM compute_jobs WHERE status='QUEUED'", Integer.class);
+        Integer running = jdbc.queryForObject("SELECT count(*) FROM compute_jobs WHERE status='RUNNING'", Integer.class);
+        List<Map<String,Object>> workers = jdbc.queryForList("SELECT worker_id,display_name,status,capabilities,hardware,last_heartbeat_at FROM compute_workers ORDER BY updated_at DESC");
+        return Map.of("platform","RIKSDO Compute Lab","online_workers",online,"queued_jobs",queued,"running_jobs",running,"workers",workers,"gpu_generation_ready",workers.stream().anyMatch(w -> "ONLINE".equals(w.get("status")) && String.valueOf(w.get("capabilities")).contains("text_to_video")));
+    }
+
+    @Transactional
+    public Map<String,Object> register(String id, String name, List<String> capabilities, JsonNode hardware) {
+        if (id == null || !id.matches("[A-Za-z0-9_-]{3,100}")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid worker ID");
+        String caps = json(capabilities == null ? List.of() : capabilities);
+        String hw = json(hardware == null ? mapper.createObjectNode() : hardware);
+        jdbc.update("""
+            INSERT INTO compute_workers(worker_id,display_name,status,capabilities,hardware,last_heartbeat_at,updated_at)
+            VALUES (?,?,'ONLINE',?::jsonb,?::jsonb,now(),now())
+            ON CONFLICT(worker_id) DO UPDATE SET display_name=EXCLUDED.display_name,status='ONLINE',
+            capabilities=EXCLUDED.capabilities,hardware=EXCLUDED.hardware,last_heartbeat_at=now(),updated_at=now()
+            """, id,name,caps,hw);
+        return Map.of("registered",true,"worker_id",id,"status","ONLINE","heartbeat_interval_seconds",30);
+    }
+
+    @Transactional
+    public Map<String,Object> heartbeat(String id, JsonNode hardware) {
+        int changed = jdbc.update("UPDATE compute_workers SET status='ONLINE',last_heartbeat_at=now(),updated_at=now(),hardware=COALESCE(?::jsonb,hardware) WHERE worker_id=?",
+            hardware == null ? null : json(hardware),id);
+        if (changed == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Worker is not registered");
+        return Map.of("worker_id",id,"status","ONLINE","server_time",Instant.now().toString());
+    }
+
+    @Transactional
+    public Map<String,Object> submit(String modality, JsonNode payload) {
+        if (!Set.of("text_to_video","image_to_video","vision","speech_to_text","text_to_speech","python").contains(modality))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported compute modality");
+        if (payload == null || !payload.isObject()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Job payload must be a JSON object");
+        UUID id=UUID.randomUUID();
+        jdbc.update("INSERT INTO compute_jobs(job_id,modality,payload) VALUES (?, ?, ?::jsonb)",id,modality,json(payload));
+        return Map.of("job_id",id.toString(),"status","QUEUED","modality",modality);
+    }
+
+    @Transactional
+    public Map<String,Object> claim(String workerId, List<String> capabilities) {
+        ensureWorker(workerId);
+        List<String> supported = capabilities == null ? List.of() : capabilities.stream()
+            .filter(v -> v != null && v.matches("[a-z_]{1,40}")).distinct().toList();
+        if (supported.isEmpty()) { Map<String,Object> idle = new LinkedHashMap<>(); idle.put("job", null); idle.put("status", "IDLE"); return idle; }
+        String placeholders = String.join(",", Collections.nCopies(supported.size(), "?"));
+        String sql = "SELECT job_id,modality,payload FROM compute_jobs WHERE status='QUEUED' AND modality IN (" +
+            placeholders + ") ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1";
+        List<Map<String,Object>> rows=jdbc.queryForList(sql, supported.toArray());
+        if(rows.isEmpty()) { Map<String,Object> idle = new LinkedHashMap<>(); idle.put("job", null); idle.put("status", "IDLE"); return idle; }
+        Map<String,Object> row=rows.get(0);
+        UUID id=(UUID)row.get("job_id");
+        jdbc.update("UPDATE compute_jobs SET status='RUNNING',worker_id=?,claimed_at=now() WHERE job_id=?",workerId,id);
+        return Map.of("status","CLAIMED","job",Map.of("job_id",id.toString(),"modality",row.get("modality"),"payload",row.get("payload")));
+    }
+
+    @Transactional
+    public Map<String,Object> complete(String workerId, UUID jobId, JsonNode result) {
+        ensureWorker(workerId);
+        int n=jdbc.update("UPDATE compute_jobs SET status='SUCCEEDED',result=?::jsonb,completed_at=now() WHERE job_id=? AND worker_id=? AND status='RUNNING'",
+            json(result == null ? mapper.createObjectNode() : result),jobId,workerId);
+        if(n==0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Job is not running on this worker");
+        return Map.of("job_id",jobId.toString(),"status","SUCCEEDED");
+    }
+
+    @Transactional
+    public Map<String,Object> fail(String workerId, UUID jobId, String error) {
+        ensureWorker(workerId);
+        int n=jdbc.update("UPDATE compute_jobs SET status='FAILED',error_message=?,completed_at=now() WHERE job_id=? AND worker_id=? AND status='RUNNING'",
+            error,jobId,workerId);
+        if(n==0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Job is not running on this worker");
+        return Map.of("job_id",jobId.toString(),"status","FAILED");
+    }
+
+    public Map<String,Object> job(UUID id) {
+        List<Map<String,Object>> rows=jdbc.queryForList("SELECT job_id,modality,status,payload,result,error_message,created_at,claimed_at,completed_at FROM compute_jobs WHERE job_id=?",id);
+        if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Compute job not found");
+        return rows.get(0);
+    }
+
+    private void ensureWorker(String id) {
+        Integer n=jdbc.queryForObject("SELECT count(*) FROM compute_workers WHERE worker_id=? AND status='ONLINE' AND last_heartbeat_at > now() - interval '90 seconds'",Integer.class,id);
+        if(n==null || n==0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Worker is offline; register or heartbeat first");
+    }
+    private String json(Object value) {
+        try { return mapper.writeValueAsString(value); } catch(Exception e) { throw new IllegalArgumentException("Cannot encode JSON",e); }
+    }
+}
