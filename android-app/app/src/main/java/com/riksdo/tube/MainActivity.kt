@@ -556,16 +556,28 @@ private fun HomeScreen(
 
 @Composable
 private fun CapabilityRow(label: String, status: String, health: String) {
+    val normalizedStatus = status.lowercase()
+    val normalizedHealth = health.lowercase()
+    val available = normalizedStatus == "configured" || normalizedStatus == "available"
+    val statusText = when {
+        normalizedStatus == "disabled" -> "DISABLED"
+        available && normalizedHealth == "healthy" -> "READY"
+        available && normalizedHealth == "configured_not_tested" -> "CONFIGURED · NOT TESTED"
+        available && normalizedHealth == "not_ready" -> "WORKER NOT READY"
+        available && normalizedHealth == "unreachable" -> "WORKER UNREACHABLE"
+        available -> "CONFIGURED · CHECKING"
+        normalizedHealth == "not_configured" -> "NOT CONNECTED"
+        else -> "UNAVAILABLE"
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, color = Color.White, fontSize = 12.sp)
-        val available = status.equals("configured", ignoreCase = true) || status.equals("available", ignoreCase = true)
         Text(
-            if (available) "CONFIGURED · ${health.uppercase()}" else "UNAVAILABLE",
-            color = if (available && health == "healthy") Cyan else Color(0xFFFFB86B),
+            statusText,
+            color = if (available && normalizedHealth == "healthy") Cyan else Color(0xFFFFB86B),
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold
         )
