@@ -111,7 +111,7 @@ public class ComputeService {
     @Transactional
     public Map<String,Object> complete(String workerId, UUID jobId, JsonNode result) {
         ensureWorker(workerId);
-        int n=jdbc.update("UPDATE compute_jobs SET status='SUCCEEDED',result=?::jsonb,completed_at=now() WHERE job_id=? AND worker_id=? AND status='RUNNING'",
+        int n=jdbc.update("UPDATE compute_jobs SET status='SUCCEEDED',result=COALESCE(result,'{}'::jsonb) || ?::jsonb,completed_at=now() WHERE job_id=? AND worker_id=? AND status='RUNNING'",
             json(result == null ? mapper.createObjectNode() : result),jobId,workerId);
         if(n==0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Job is not running on this worker");
         return Map.of("job_id",jobId.toString(),"status","SUCCEEDED");
