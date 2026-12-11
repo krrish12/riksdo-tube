@@ -85,7 +85,19 @@ async def run_loop():
                                 json={"modality": job["modality"], **(job.get("payload") or {})},
                                 timeout=float(os.getenv("RIKSDO_MODEL_TIMEOUT_SECONDS", "1800")))
                             result.raise_for_status()
-                            await manager_post(f"/api/v1/compute/workers/{WORKER_ID}/jobs/{job['job_id']}/complete", {"result": result.json()})
+                            generation = result.json()
+                            video_path = generation.get("video_url")
+                            if not video_path:
+                                raise RuntimeError("Model runner did not return a video URL")
+                            video_response = await http.get(f"{MODEL_RUNNER_URL}{video_path}", timeout=300)
+                            video_response.raise_for_status()
+                            artifact_response = await http.post(
+                                f"{MANAGER_URL}/api/v1/compute/workers/{WORKER_ID}/jobs/{job['job_id']}/artifact",
+                                headers=auth(),
+                                files={"file": (generation.get("file_name") or "generated.mp4", video_response.content, "video/mp4")},
+                                timeout=600)
+                            artifact_response.raise_for_status()
+                            await manager_post(f"/api/v1/compute/workers/{WORKER_ID}/jobs/{job['job_id']}/complete", {"result": {**generation, **artifact_response.json()}})
                             worker_state.update(status="ready", last_error=None)
                         except Exception as exc:
                             await manager_post(f"/api/v1/compute/workers/{WORKER_ID}/jobs/{job['job_id']}/fail", {"error": str(exc)[:1800]})
