@@ -41,7 +41,7 @@ def load_model():
         if not torch.cuda.is_available():
             raise RuntimeError('CUDA GPU is not available')
         vram = torch.cuda.get_device_properties(0).total_memory / (1024 ** 3)
-        if vram < 23:
+        if vram < 24:
             raise RuntimeError(f'GPU has {vram:.1f} GiB VRAM; this profile requires approximately 24 GiB or more')
         if not MODEL_PATH.is_dir() or not (MODEL_PATH / 'model_index.json').is_file():
             raise RuntimeError(f'Local Diffusers checkpoint is missing or invalid: {MODEL_PATH}. Stage approved weights locally; network downloads are disabled.')
