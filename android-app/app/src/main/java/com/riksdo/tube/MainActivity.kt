@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,10 +31,12 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -418,22 +422,43 @@ private fun RiksdoApp() {
 @Composable
 private fun AppHeader(onHome: () -> Unit, onHistory: () -> Unit, onLogout: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TextButton(onClick = onHome) {
-            Column {
-                Text("RIKSDO AI", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                Text("M U L T I M O D A L  A I  W O R K S P A C E", color = Violet, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+        TextButton(onClick = onHome, modifier = Modifier.weight(1f)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+                Text(
+                    "RIKSDO AI",
+                    color = Color.White,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.5.sp
+                )
+                Text(
+                    "MULTIMODAL AI WORKSPACE",
+                    color = Violet,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp
+                )
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onHistory) {
-                androidx.compose.material3.Icon(Icons.Default.History, contentDescription = "History", tint = Cyan)
-                Text(" History", color = Color.White)
+                androidx.compose.material3.Icon(Icons.Default.History, contentDescription = null, tint = Cyan)
+                Text("History", color = Color.White, fontSize = 12.sp)
             }
-            TextButton(onClick = onLogout) { Text("Sign out", color = Muted, fontSize = 11.sp) }
+            IconButton(onClick = onLogout) {
+                androidx.compose.material3.Icon(
+                    Icons.Default.Logout,
+                    contentDescription = "Sign out",
+                    tint = Muted
+                )
+            }
         }
     }
 }
@@ -533,16 +558,28 @@ private fun HomeScreen(
 
 @Composable
 private fun CapabilityRow(label: String, status: String, health: String) {
+    val normalizedStatus = status.lowercase()
+    val normalizedHealth = health.lowercase()
+    val available = normalizedStatus == "configured" || normalizedStatus == "available"
+    val statusText = when {
+        normalizedStatus == "disabled" -> "DISABLED"
+        available && normalizedHealth == "healthy" -> "READY"
+        available && normalizedHealth == "configured_not_tested" -> "CONFIGURED · NOT TESTED"
+        available && normalizedHealth == "not_ready" -> "WORKER NOT READY"
+        available && normalizedHealth == "unreachable" -> "WORKER UNREACHABLE"
+        available -> "CONFIGURED · CHECKING"
+        normalizedHealth == "not_configured" -> "NOT CONNECTED"
+        else -> "UNAVAILABLE"
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, color = Color.White, fontSize = 12.sp)
-        val available = status.equals("configured", ignoreCase = true) || status.equals("available", ignoreCase = true)
         Text(
-            if (available) "CONFIGURED · ${health.uppercase()}" else "UNAVAILABLE",
-            color = if (available && health == "healthy") Cyan else Color(0xFFFFB86B),
+            statusText,
+            color = if (available && normalizedHealth == "healthy") Cyan else Color(0xFFFFB86B),
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold
         )
@@ -614,10 +651,22 @@ private fun CreateScreen(
             }
         }
         Text("VIDEO LENGTH", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(5, 10, 15, 30, 60).forEach { seconds ->
-                OutlinedButton(onClick = { onDurationChange(seconds) }, modifier = Modifier.weight(1f)) {
-                    Text(if (durationSeconds == seconds) "${seconds}s ✓" else "${seconds}s")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(5, 10, 15, 30, 60).chunked(3).forEach { durationRow ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    durationRow.forEach { seconds ->
+                        OutlinedButton(
+                            onClick = { onDurationChange(seconds) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                if (durationSeconds == seconds) "${seconds} sec ✓" else "${seconds} sec",
+                                maxLines = 1,
+                                softWrap = false,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -701,7 +750,7 @@ private fun HistoryScreen(
 @Composable
 private fun BottomBar(current: AppScreen, onHome: () -> Unit, onHistory: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().background(Color(0xFF101321)).padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().background(Color(0xFF101321)).navigationBarsPadding().padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         TextButton(onClick = onHome) {
@@ -756,10 +805,23 @@ private fun AiVideoScreen(
             shape = RoundedCornerShape(16.dp)
         )
         Text("VIDEO LENGTH", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(5, 10, 15, 30, 60).forEach { seconds ->
-                OutlinedButton(onClick = { onDurationChange(seconds) }, enabled = !isGenerating, modifier = Modifier.weight(1f)) {
-                    Text(if (durationSeconds == seconds) "${seconds}s ✓" else "${seconds}s")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(5, 10, 15, 30, 60).chunked(3).forEach { durationRow ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    durationRow.forEach { seconds ->
+                        OutlinedButton(
+                            onClick = { onDurationChange(seconds) },
+                            enabled = !isGenerating,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                if (durationSeconds == seconds) "${seconds} sec ✓" else "${seconds} sec",
+                                maxLines = 1,
+                                softWrap = false,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
                 }
             }
         }
