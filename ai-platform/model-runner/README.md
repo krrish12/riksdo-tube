@@ -4,7 +4,7 @@ This service loads a locally staged Wan2.2 TI2V 5B Diffusers-format checkpoint a
 
 ## Hardware and limitations
 - Requires an NVIDIA CUDA GPU with approximately 24 GiB VRAM or more for this 720p profile.
-- The service refuses to report ready on CPU-only hosts or GPUs below 23 GiB.
+- The service refuses to report ready on CPU-only hosts or GPUs below 24 GiB.
 - Free Colab T4 (typically 15 GiB) and L4 (typically 22 GiB) do not satisfy this configured profile; free GPU availability is not guaranteed.
 - Set `RIKSDO_WAN_MODEL_PATH` to a local Diffusers-format checkpoint directory (default `/models/wan22-ti2v-5b`). It must contain `model_index.json` and all required weight/config files.
 - The runner uses `local_files_only=True`; no Hugging Face, ModelScope, or other remote model download is attempted at runtime. Operators must stage legally obtained weights before starting the worker.
