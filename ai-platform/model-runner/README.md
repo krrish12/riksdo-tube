@@ -1,22 +1,23 @@
 # RIKSDO Wan2.2 Model Runner
 
-This service loads the Wan2.2 TI2V 5B Diffusers checkpoint and exposes an inference API.
+This service loads a locally staged Wan2.2 TI2V 5B Diffusers-format checkpoint and exposes an inference API. It does not download weights or call a hosted inference service.
 
 ## Hardware and limitations
 - Requires an NVIDIA CUDA GPU with approximately 24 GiB VRAM or more for this 720p profile.
 - The service refuses to report ready on CPU-only hosts or GPUs below 23 GiB.
 - Free Colab T4 (typically 15 GiB) and L4 (typically 22 GiB) do not satisfy this configured profile; free GPU availability is not guaranteed.
-- Model weights download from Hugging Face on first startup. Network and disk space are required. No paid inference API is called.
+- Set `RIKSDO_WAN_MODEL_PATH` to a local Diffusers-format checkpoint directory (default `/models/wan22-ti2v-5b`). It must contain `model_index.json` and all required weight/config files.
+- The runner uses `local_files_only=True`; no Hugging Face, ModelScope, or other remote model download is attempted at runtime. Operators must stage legally obtained weights before starting the worker.
 - This is software, not hosted GPU capacity. A compatible GPU machine must be attached and kept running.
 - This initial profile generates up to 81 frames (about 5 seconds at 16 fps). It does not claim to generate 10–60 second videos. Longer coherent clips need a separately implemented and tested continuation/stitching strategy. Image-to-video is not advertised.
 
 ## Start
 ```bash
 docker build -t riksdo-wan22-runner .
-docker run --rm --gpus all -p 8092:8092 -v wan22-models:/models -v riksdo-videos:/outputs riksdo-wan22-runner
+docker run --rm --gpus all -p 8092:8092 -v /path/to/staged/wan22-ti2v-5b:/models/wan22-ti2v-5b:ro -v riksdo-videos:/outputs riksdo-wan22-runner
 ```
 
-First boot downloads model weights. Keep the model runner private to the worker; do not expose it publicly.
+Mount the pre-staged checkpoint at `/models/wan22-ti2v-5b` or set `RIKSDO_WAN_MODEL_PATH`. Startup stays unavailable if the checkpoint is missing. Keep the model runner private to the worker; do not expose it publicly.
 
 ## API
 - GET /health: ready only after the model is loaded and CUDA/VRAM checks pass.

@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 
 logging.basicConfig(level=os.getenv('LOG_LEVEL', 'INFO'))
 log = logging.getLogger('riksdo.wan22.runner')
-MODEL_ID = os.getenv('RIKSDO_WAN_MODEL_ID', 'Wan-AI/Wan2.2-TI2V-5B-Diffusers')
+MODEL_ID = 'Wan-AI/Wan2.2-TI2V-5B'
+MODEL_PATH = Path(os.getenv('RIKSDO_WAN_MODEL_PATH', '/models/wan22-ti2v-5b'))
 OUTPUT_DIR = Path(os.getenv('RIKSDO_VIDEO_OUTPUT_DIR', '/outputs'))
 FPS = 16
 MAX_FRAMES = 81
@@ -40,10 +41,12 @@ def load_model():
         if not torch.cuda.is_available():
             raise RuntimeError('CUDA GPU is not available')
         vram = torch.cuda.get_device_properties(0).total_memory / (1024 ** 3)
-        if vram < 23:
+        if vram < 24:
             raise RuntimeError(f'GPU has {vram:.1f} GiB VRAM; this profile requires approximately 24 GiB or more')
-        log.info('Loading %s on %s (%.1f GiB VRAM)', MODEL_ID, torch.cuda.get_device_name(0), vram)
-        model = WanPipeline.from_pretrained(MODEL_ID, torch_dtype=torch.bfloat16)
+        if not MODEL_PATH.is_dir() or not (MODEL_PATH / 'model_index.json').is_file():
+            raise RuntimeError(f'Local Diffusers checkpoint is missing or invalid: {MODEL_PATH}. Stage approved weights locally; network downloads are disabled.')
+        log.info('Loading local checkpoint %s for %s on %s (%.1f GiB VRAM)', MODEL_PATH, MODEL_ID, torch.cuda.get_device_name(0), vram)
+        model = WanPipeline.from_pretrained(str(MODEL_PATH), torch_dtype=torch.bfloat16, local_files_only=True)
         model.enable_model_cpu_offload()
         pipe = model
         load_error = None
