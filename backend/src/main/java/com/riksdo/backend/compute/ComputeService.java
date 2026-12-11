@@ -12,16 +12,21 @@ import org.springframework.web.server.ResponseStatusException;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.*;
+import java.io.InputStream;
+import java.io.IOException;
+import java.nio.file.Path;
 
 @Service
 public class ComputeService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final String workerToken;
+    private final ComputeArtifactStorage artifactStorage;
 
     public ComputeService(JdbcTemplate jdbc, ObjectMapper mapper,
-                          @Value("${riksdo.compute.worker-token:}") String workerToken) {
-        this.jdbc = jdbc; this.mapper = mapper; this.workerToken = workerToken;
+                          @Value("${riksdo.compute.worker-token:}") String workerToken,
+                          ComputeArtifactStorage artifactStorage) {
+        this.jdbc = jdbc; this.mapper = mapper; this.workerToken = workerToken; this.artifactStorage = artifactStorage;
     }
 
     public void authorizeWorker(String header) {
@@ -63,12 +68,12 @@ public class ComputeService {
     }
 
     @Transactional
-    public Map<String,Object> submit(String modality, JsonNode payload) {
+    public Map<String,Object> submit(UUID userId, String modality, JsonNode payload) {
         if (!Set.of("text_to_video","image_to_video","vision","speech_to_text","text_to_speech","python").contains(modality))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported compute modality");
         if (payload == null || !payload.isObject()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Job payload must be a JSON object");
         UUID id=UUID.randomUUID();
-        jdbc.update("INSERT INTO compute_jobs(job_id,modality,payload) VALUES (?, ?, ?::jsonb)",id,modality,json(payload));
+        jdbc.update("INSERT INTO compute_jobs(job_id,user_id,modality,payload) VALUES (?, ?, ?, ?::jsonb)",id,userId,modality,json(payload));
         return Map.of("job_id",id.toString(),"status","QUEUED","modality",modality);
     }
 
@@ -80,7 +85,7 @@ public class ComputeService {
         if (supported.isEmpty()) { Map<String,Object> idle = new LinkedHashMap<>(); idle.put("job", null); idle.put("status", "IDLE"); return idle; }
         String placeholders = String.join(",", Collections.nCopies(supported.size(), "?"));
         String sql = "SELECT job_id,modality,payload FROM compute_jobs WHERE status='QUEUED' AND modality IN (" +
-            placeholders + ") ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1";
+            placeholders + ") ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED";
         List<Map<String,Object>> rows=jdbc.queryForList(sql, supported.toArray());
         if(rows.isEmpty()) { Map<String,Object> idle = new LinkedHashMap<>(); idle.put("job", null); idle.put("status", "IDLE"); return idle; }
         Map<String,Object> row=rows.get(0);
@@ -90,9 +95,26 @@ public class ComputeService {
     }
 
     @Transactional
+    public Map<String,Object> storeArtifact(String workerId, UUID jobId, InputStream mp4, long size) {
+        ensureWorker(workerId);
+        Integer owned = jdbc.queryForObject("SELECT count(*) FROM compute_jobs WHERE job_id=? AND worker_id=? AND status='RUNNING'", Integer.class, jobId, workerId);
+        if (owned == null || owned == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Job is not running on this worker");
+        try {
+            Map<String,Object> artifact = artifactStorage.save(jobId, mp4, size);
+            jdbc.update("UPDATE compute_jobs SET result=COALESCE(result,'{}'::jsonb) || ?::jsonb WHERE job_id=? AND worker_id=?",
+                json(artifact), jobId, workerId);
+            return artifact;
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
+        }
+    }
+
+    @Transactional
     public Map<String,Object> complete(String workerId, UUID jobId, JsonNode result) {
         ensureWorker(workerId);
-        int n=jdbc.update("UPDATE compute_jobs SET status='SUCCEEDED',result=?::jsonb,completed_at=now() WHERE job_id=? AND worker_id=? AND status='RUNNING'",
+        int n=jdbc.update("UPDATE compute_jobs SET status='SUCCEEDED',result=COALESCE(result,'{}'::jsonb) || ?::jsonb,completed_at=now() WHERE job_id=? AND worker_id=? AND status='RUNNING'",
             json(result == null ? mapper.createObjectNode() : result),jobId,workerId);
         if(n==0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Job is not running on this worker");
         return Map.of("job_id",jobId.toString(),"status","SUCCEEDED");
@@ -107,10 +129,34 @@ public class ComputeService {
         return Map.of("job_id",jobId.toString(),"status","FAILED");
     }
 
-    public Map<String,Object> job(UUID id) {
-        List<Map<String,Object>> rows=jdbc.queryForList("SELECT job_id,modality,status,payload,result,error_message,created_at,claimed_at,completed_at FROM compute_jobs WHERE job_id=?",id);
+    public Map<String,Object> job(UUID id, UUID userId) {
+        List<Map<String,Object>> rows=jdbc.queryForList("SELECT job_id,modality,status,payload,result,error_message,created_at,claimed_at,completed_at FROM compute_jobs WHERE job_id=? AND user_id=?",id,userId);
         if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Compute job not found");
-        return rows.get(0);
+        Map<String,Object> row = new LinkedHashMap<>(rows.get(0));
+        Object result = row.get("result");
+        if (result instanceof org.postgresql.util.PGobject pg && pg.getValue() != null) {
+            try {
+                JsonNode resultNode = mapper.readTree(pg.getValue());
+                if (resultNode.hasNonNull("artifact_path")) {
+                    row.remove("result");
+                    row.put("video_available", artifactStorage.resolve(id) != null);
+                    row.put("video_url", "/api/v1/compute/jobs/" + id + "/video");
+                }
+            } catch (Exception ignored) { }
+        } else if (result instanceof Map<?,?> resultMap && resultMap.get("artifact_path") != null) {
+            row.remove("result");
+            row.put("video_available", artifactStorage.resolve(id) != null);
+            row.put("video_url", "/api/v1/compute/jobs/" + id + "/video");
+        }
+        return row;
+    }
+
+    public Path downloadArtifact(UUID id, UUID userId) {
+        Integer owned = jdbc.queryForObject("SELECT count(*) FROM compute_jobs WHERE job_id=? AND user_id=?", Integer.class, id, userId);
+        if (owned == null || owned == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Compute job not found");
+        Path path = artifactStorage.resolve(id);
+        if (path == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Generated video is not available on this server. It may have expired after a restart.");
+        return path;
     }
 
     private void ensureWorker(String id) {

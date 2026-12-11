@@ -1,6 +1,9 @@
 name: Compute Lab validation
 
 on:
+  push:
+    branches:
+      - feature/wan22-video-model-runner
   pull_request:
     paths:
       - "backend/**"
