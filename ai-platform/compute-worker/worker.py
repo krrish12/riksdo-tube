@@ -27,14 +27,18 @@ def auth():
     return {"Authorization": f"Bearer {WORKER_TOKEN}"}
 
 async def hardware_info():
-    info = {"hostname": WORKER_ID, "model_runner_configured": bool(MODEL_RUNNER_URL)}
-    try:
-        import torch
-        info.update({"cuda_available": torch.cuda.is_available(),
-                     "gpu_name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
-                     "gpu_vram_gib": round(torch.cuda.get_device_properties(0).total_memory / (1024**3), 2) if torch.cuda.is_available() else 0})
-    except Exception:
-        info.update({"cuda_available": False, "gpu_name": None, "gpu_vram_gib": 0})
+    info = {"hostname": WORKER_ID, "model_runner_configured": bool(MODEL_RUNNER_URL),
+            "cuda_available": False, "gpu_name": None, "gpu_vram_gib": 0}
+    if MODEL_RUNNER_URL and client is not None:
+        try:
+            response = await client.get(f"{MODEL_RUNNER_URL}/health", timeout=5)
+            if response.is_success:
+                health = response.json()
+                info.update({"cuda_available": bool(health.get("cuda_available")),
+                             "gpu_name": health.get("gpu_name") or health.get("device"),
+                             "gpu_vram_gib": health.get("gpu_vram_gib", 0)})
+        except Exception:
+            pass
     return info
 
 async def runner_ready():
@@ -42,7 +46,7 @@ async def runner_ready():
         return False
     try:
         r = await client.get(f"{MODEL_RUNNER_URL}/health", timeout=5)
-        return r.is_success and r.json().get("status") in ("ready", "ok")
+        return r.is_success and r.json().get("status") in ("ready", "ok") and bool(set(CAPABILITIES).intersection(r.json().get("capabilities") or []))
     except Exception:
         return False
 
@@ -59,7 +63,11 @@ async def run_loop():
             try:
                 hardware = await hardware_info()
                 ready = await runner_ready()
-                capabilities = CAPABILITIES if ready and hardware.get("cuda_available") else []
+                runner_caps = []
+                if ready:
+                    runner_response = await client.get(f"{MODEL_RUNNER_URL}/health", timeout=5)
+                    runner_caps = runner_response.json().get("capabilities") or []
+                capabilities = [cap for cap in CAPABILITIES if cap in runner_caps] if ready and hardware.get("cuda_available") else []
                 if not capabilities:
                     worker_state.update(status="waiting_for_gpu_model_runner", last_error=None)
                 else:
