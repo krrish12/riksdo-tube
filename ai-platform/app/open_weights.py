@@ -9,21 +9,6 @@ from typing import Any
 
 CATALOG: tuple[dict[str, Any], ...] = (
     {
-        "id": "wan21-t2v-1.3b",
-        "name": "Wan 2.1 Text-to-Video 1.3B",
-        "model_id": "Wan-AI/Wan2.1-T2V-1.3B",
-        "weights_source": "ModelScope download or operator-staged local checkpoint",
-        "modality": "text_to_video",
-        "license": "Apache-2.0",
-        "license_url": "https://github.com/Wan-Video/Wan2.1",
-        "minimum_vram_gib": 8.5,
-        "recommended_vram_gib": 12.0,
-        "max_duration_seconds": 5,
-        "resolution": "480p",
-        "runtime": "official_wan_local",
-        "notes": "Lightest listed video model; low-memory/offload profile required. Output quality and speed depend on GPU.",
-    },
-    {
         "id": "wan22-ti2v-5b",
         "name": "Wan 2.2 TI2V 5B",
         "model_id": "Wan-AI/Wan2.2-TI2V-5B",
