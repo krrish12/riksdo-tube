@@ -75,11 +75,13 @@ public class ComputeService {
     @Transactional
     public Map<String,Object> claim(String workerId, List<String> capabilities) {
         ensureWorker(workerId);
-        List<Map<String,Object>> rows=jdbc.queryForList("""
-            SELECT job_id,modality,payload FROM compute_jobs
-            WHERE status='QUEUED' AND (modality = ANY (?))
-            ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
-            """, jdbcConnectionArray(capabilities));
+        List<String> supported = capabilities == null ? List.of() : capabilities.stream()
+            .filter(v -> v != null && v.matches("[a-z_]{1,40}")).distinct().toList();
+        if (supported.isEmpty()) return Map.of("job", (Object)null,"status","IDLE");
+        String placeholders = String.join(",", Collections.nCopies(supported.size(), "?"));
+        String sql = "SELECT job_id,modality,payload FROM compute_jobs WHERE status='QUEUED' AND modality IN (" +
+            placeholders + ") ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1";
+        List<Map<String,Object>> rows=jdbc.queryForList(sql, supported.toArray());
         if(rows.isEmpty()) return Map.of("job", (Object)null,"status","IDLE");
         Map<String,Object> row=rows.get(0);
         UUID id=(UUID)row.get("job_id");
@@ -117,9 +119,5 @@ public class ComputeService {
     }
     private String json(Object value) {
         try { return mapper.writeValueAsString(value); } catch(Exception e) { throw new IllegalArgumentException("Cannot encode JSON",e); }
-    }
-    private java.sql.Array jdbcConnectionArray(List<String> values) {
-        try { return org.springframework.jdbc.datasource.DataSourceUtils.getConnection(jdbc.getDataSource()).createArrayOf("varchar", (values==null?List.<String>of():values).toArray()); }
-        catch(Exception e) { throw new IllegalStateException("Cannot create SQL array",e); }
     }
 }
