@@ -298,6 +298,8 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         authorize(request)
         try:
             body = await request.json()
+            if not isinstance(body, dict):
+                raise ValueError("Request body must be a JSON object")
             model_id = str(body.get("model_id", ""))
             # Only the configured RIKSDO worker is probed; clients cannot supply URLs.
             target = worker_url("text_to_video")
