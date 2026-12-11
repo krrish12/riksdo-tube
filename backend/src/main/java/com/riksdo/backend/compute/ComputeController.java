@@ -52,7 +52,7 @@ public class ComputeController {
                                          @RequestBody(required = false) Heartbeat body,
                                          @RequestHeader(value = "Authorization", required = false) String authorization) {
         service.authorizeWorker(authorization);
-        return service.heartbeat(workerId, body == null ? Map.of() : body.hardware());
+        return service.heartbeat(workerId, body == null ? null : body.hardware());
     }
 
     @PostMapping("/workers/{workerId}/jobs/claim")
