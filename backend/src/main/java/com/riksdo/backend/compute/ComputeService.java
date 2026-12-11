@@ -77,7 +77,7 @@ public class ComputeService {
         ensureWorker(workerId);
         List<String> supported = capabilities == null ? List.of() : capabilities.stream()
             .filter(v -> v != null && v.matches("[a-z_]{1,40}")).distinct().toList();
-        if (supported.isEmpty()) return Map.of("job", (Object)null,"status","IDLE");
+        if (supported.isEmpty()) { Map<String,Object> idle = new LinkedHashMap<>(); idle.put("job", null); idle.put("status", "IDLE"); return idle; }
         String placeholders = String.join(",", Collections.nCopies(supported.size(), "?"));
         String sql = "SELECT job_id,modality,payload FROM compute_jobs WHERE status='QUEUED' AND modality IN (" +
             placeholders + ") ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1";
