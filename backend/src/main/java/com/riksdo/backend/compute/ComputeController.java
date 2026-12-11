@@ -92,7 +92,9 @@ public class ComputeController {
         service.authorizeWorker(authorization);
         if (file.getSize() > 500L * 1024 * 1024) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Video exceeds 500 MB");
         if (file.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Video file is empty");
-        try (var input = file.getInputStream()) {\n            return service.storeArtifact(workerId, jobId, input, file.getSize());\n        }
+        try (var input = file.getInputStream()) {
+            return service.storeArtifact(workerId, jobId, input, file.getSize());
+        }
     }
 
     @PostMapping("/workers/{workerId}/jobs/{jobId}/complete")
