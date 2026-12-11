@@ -65,12 +65,12 @@ public class ComputeService {
     }
 
     @Transactional
-    public Map<String,Object> submit(String modality, JsonNode payload) {
+    public Map<String,Object> submit(UUID userId, String modality, JsonNode payload) {
         if (!Set.of("text_to_video","image_to_video","vision","speech_to_text","text_to_speech","python").contains(modality))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported compute modality");
         if (payload == null || !payload.isObject()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Job payload must be a JSON object");
         UUID id=UUID.randomUUID();
-        jdbc.update("INSERT INTO compute_jobs(job_id,modality,payload) VALUES (?, ?, ?::jsonb)",id,modality,json(payload));
+        jdbc.update("INSERT INTO compute_jobs(job_id,user_id,modality,payload) VALUES (?, ?, ?, ?::jsonb)",id,userId,modality,json(payload));
         return Map.of("job_id",id.toString(),"status","QUEUED","modality",modality);
     }
 
@@ -126,8 +126,8 @@ public class ComputeService {
         return Map.of("job_id",jobId.toString(),"status","FAILED");
     }
 
-    public Map<String,Object> job(UUID id) {
-        List<Map<String,Object>> rows=jdbc.queryForList("SELECT job_id,modality,status,payload,result,error_message,created_at,claimed_at,completed_at FROM compute_jobs WHERE job_id=?",id);
+    public Map<String,Object> job(UUID id, UUID userId) {
+        List<Map<String,Object>> rows=jdbc.queryForList("SELECT job_id,modality,status,payload,result,error_message,created_at,claimed_at,completed_at FROM compute_jobs WHERE job_id=? AND user_id=?",id,userId);
         if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Compute job not found");
         Map<String,Object> row = new LinkedHashMap<>(rows.get(0));
         Object result = row.get("result");
