@@ -32,6 +32,8 @@ services:
         sync: false
       - key: RIKSDO_COMPUTE_WORKER_TOKEN
         sync: false
+      - key: RIKSDO_VIDEO_STORAGE_DIR
+        value: /tmp/riksdo-videos
       - key: RIKSDO_AI_ENABLED
         value: "true"
       - key: RIKSDO_AI_BASE_URL
