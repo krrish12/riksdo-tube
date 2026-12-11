@@ -429,21 +429,23 @@ private fun AppHeader(onHome: () -> Unit, onHistory: () -> Unit, onLogout: () ->
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "RIKSDO AI",
-                color = Color.White,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.5.sp
-            )
-            Text(
-                "MULTIMODAL AI WORKSPACE",
-                color = Violet,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.1.sp
-            )
+        TextButton(onClick = onHome, modifier = Modifier.weight(1f)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+                Text(
+                    "RIKSDO AI",
+                    color = Color.White,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.5.sp
+                )
+                Text(
+                    "MULTIMODAL AI WORKSPACE",
+                    color = Violet,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp
+                )
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onHistory) {
