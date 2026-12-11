@@ -78,7 +78,7 @@ def test_validation_requires_exact_model_gpu_and_capability(monkeypatch):
         def json(self):
             return {
                 "status": "ready",
-                "model": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
+                "model": "Wan-AI/Wan2.1-T2V-1.3B",
                 "cuda_available": True,
                 "gpu_vram_gib": 15.0,
                 "capabilities": ["text_to_video"],
