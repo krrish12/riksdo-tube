@@ -134,19 +134,17 @@ public class ComputeService {
         if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Compute job not found");
         Map<String,Object> row = new LinkedHashMap<>(rows.get(0));
         Object result = row.get("result");
-        if (result instanceof org.postgresql.util.PGobject pg && pg.getValue() != null) {
+        if (result != null) {
             try {
-                JsonNode resultNode = mapper.readTree(pg.getValue());
-                if (resultNode.hasNonNull("artifact_path")) {
+                JsonNode resultNode = result instanceof Map<?,?>
+                    ? mapper.valueToTree(result)
+                    : mapper.readTree(result.toString());
+                if (resultNode != null && resultNode.hasNonNull("artifact_path")) {
                     row.remove("result");
                     row.put("video_available", artifactStorage.resolve(id) != null);
                     row.put("video_url", "/api/v1/compute/jobs/" + id + "/video");
                 }
             } catch (Exception ignored) { }
-        } else if (result instanceof Map<?,?> resultMap && resultMap.get("artifact_path") != null) {
-            row.remove("result");
-            row.put("video_available", artifactStorage.resolve(id) != null);
-            row.put("video_url", "/api/v1/compute/jobs/" + id + "/video");
         }
         return row;
     }
