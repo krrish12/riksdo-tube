@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -61,6 +62,16 @@ public class ComputeController {
                                     @RequestHeader(value = "Authorization", required = false) String authorization) {
         service.authorizeWorker(authorization);
         return service.claim(workerId, body == null ? List.of() : body.capabilities());
+    }
+
+    @PostMapping(value = "/workers/{workerId}/jobs/{jobId}/artifact", consumes = "multipart/form-data")
+    public Map<String, Object> uploadArtifact(@PathVariable String workerId, @PathVariable UUID jobId,
+                                              @RequestPart("file") MultipartFile file,
+                                              @RequestHeader(value = "Authorization", required = false) String authorization) throws java.io.IOException {
+        service.authorizeWorker(authorization);
+        if (file.getSize() > 500L * 1024 * 1024) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Video exceeds 500 MB");
+        if (file.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Video file is empty");
+        return service.storeArtifact(workerId, jobId, file.getBytes());
     }
 
     @PostMapping("/workers/{workerId}/jobs/{jobId}/complete")
