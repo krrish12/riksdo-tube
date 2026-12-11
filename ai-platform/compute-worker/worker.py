@@ -1,0 +1,109 @@
+import asyncio
+import logging
+import os
+import socket
+import uuid
+
+import httpx
+from fastapi import FastAPI
+
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+log = logging.getLogger("riksdo.compute.worker")
+
+MANAGER_URL = os.getenv("RIKSDO_COMPUTE_MANAGER_URL", "").rstrip("/")
+WORKER_TOKEN = os.getenv("RIKSDO_COMPUTE_WORKER_TOKEN", "")
+WORKER_ID = os.getenv("RIKSDO_COMPUTE_WORKER_ID", socket.gethostname())
+DISPLAY_NAME = os.getenv("RIKSDO_COMPUTE_WORKER_NAME", WORKER_ID)
+MODEL_RUNNER_URL = os.getenv("RIKSDO_MODEL_RUNNER_URL", "").rstrip("/")
+POLL_SECONDS = max(3, int(os.getenv("RIKSDO_COMPUTE_POLL_SECONDS", "8")))
+CAPABILITIES = [v.strip() for v in os.getenv("RIKSDO_COMPUTE_CAPABILITIES", "text_to_video,image_to_video").split(",") if v.strip()]
+
+app = FastAPI(title="RIKSDO Compute Worker", version="0.1.0")
+client: httpx.AsyncClient | None = None
+worker_task: asyncio.Task | None = None
+worker_state = {"status": "starting", "last_error": None, "last_job": None}
+
+def auth():
+    return {"Authorization": f"Bearer {WORKER_TOKEN}"}
+
+async def hardware_info():
+    info = {"hostname": WORKER_ID, "model_runner_configured": bool(MODEL_RUNNER_URL)}
+    try:
+        import torch
+        info.update({"cuda_available": torch.cuda.is_available(),
+                     "gpu_name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+                     "gpu_vram_gib": round(torch.cuda.get_device_properties(0).total_memory / (1024**3), 2) if torch.cuda.is_available() else 0})
+    except Exception:
+        info.update({"cuda_available": False, "gpu_name": None, "gpu_vram_gib": 0})
+    return info
+
+async def runner_ready():
+    if not MODEL_RUNNER_URL:
+        return False
+    try:
+        r = await client.get(f"{MODEL_RUNNER_URL}/health", timeout=5)
+        return r.is_success and r.json().get("status") in ("ready", "ok")
+    except Exception:
+        return False
+
+async def manager_post(path, payload):
+    r = await client.post(f"{MANAGER_URL}{path}", json=payload, headers=auth(), timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+async def run_loop():
+    global client
+    async with httpx.AsyncClient() as http:
+        client = http
+        while True:
+            try:
+                hardware = await hardware_info()
+                ready = await runner_ready()
+                capabilities = CAPABILITIES if ready and hardware.get("cuda_available") else []
+                if not capabilities:
+                    worker_state.update(status="waiting_for_gpu_model_runner", last_error=None)
+                else:
+                    await manager_post("/api/v1/compute/workers/register", {
+                        "workerId": WORKER_ID, "displayName": DISPLAY_NAME,
+                        "capabilities": capabilities, "hardware": hardware
+                    })
+                    await manager_post(f"/api/v1/compute/workers/{WORKER_ID}/heartbeat", {"hardware": hardware})
+                    claimed = await manager_post(f"/api/v1/compute/workers/{WORKER_ID}/jobs/claim", {"capabilities": capabilities})
+                    job = claimed.get("job")
+                    if job:
+                        worker_state.update(status="busy", last_job=job.get("job_id"))
+                        try:
+                            result = await http.post(f"{MODEL_RUNNER_URL}/v1/generate",
+                                json={"modality": job["modality"], **(job.get("payload") or {})},
+                                timeout=float(os.getenv("RIKSDO_MODEL_TIMEOUT_SECONDS", "1800")))
+                            result.raise_for_status()
+                            await manager_post(f"/api/v1/compute/workers/{WORKER_ID}/jobs/{job['job_id']}/complete", {"result": result.json()})
+                            worker_state.update(status="ready", last_error=None)
+                        except Exception as exc:
+                            await manager_post(f"/api/v1/compute/workers/{WORKER_ID}/jobs/{job['job_id']}/fail", {"error": str(exc)[:1800]})
+                            worker_state.update(status="ready", last_error=str(exc)[:500])
+                    else:
+                        worker_state.update(status="ready", last_error=None)
+            except Exception as exc:
+                worker_state.update(status="disconnected", last_error=str(exc)[:500])
+                log.exception("Compute worker loop error")
+            await asyncio.sleep(POLL_SECONDS)
+
+@app.on_event("startup")
+async def startup():
+    global worker_task
+    if not MANAGER_URL or not WORKER_TOKEN:
+        worker_state.update(status="misconfigured", last_error="Set RIKSDO_COMPUTE_MANAGER_URL and RIKSDO_COMPUTE_WORKER_TOKEN")
+        return
+    worker_task = asyncio.create_task(run_loop())
+
+@app.on_event("shutdown")
+async def shutdown():
+    if worker_task:
+        worker_task.cancel()
+
+@app.get("/health")
+async def health():
+    hardware = await hardware_info()
+    return {"status": "ready" if worker_state["status"] == "ready" else worker_state["status"],
+            "worker_id": WORKER_ID, "capabilities": CAPABILITIES, "hardware": hardware, **worker_state}
