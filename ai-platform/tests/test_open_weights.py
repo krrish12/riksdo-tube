@@ -21,7 +21,7 @@ def test_catalog_lists_only_open_weight_video_candidates():
     payload = response.json()
     assert payload["inference"] == "self_hosted_only"
     assert {item["id"] for item in payload["data"]} == {
-        "wan21-t2v-1.3b", "wan22-ti2v-5b"
+        "wan22-ti2v-5b"
     }
     assert all(item["license"] == "Apache-2.0" for item in payload["data"])
 
@@ -30,26 +30,26 @@ def test_catalog_requires_authentication():
     assert client.get("/v1/open-weights/models").status_code == 401
 
 
-def test_selector_picks_lightest_model_that_fits_t4_class_memory():
+def test_selector_rejects_15_gib_gpu_for_current_24_gib_runner():
     response = client.post(
         "/v1/open-weights/select", headers=AUTH,
         json={"available_vram_gib": 15.0},
     )
     assert response.status_code == 200
     payload = response.json()
-    assert payload["status"] == "selected"
-    assert payload["selected"]["id"] == "wan21-t2v-1.3b"
+    assert payload["status"] == "no_compatible_model"
+    assert payload["selected"] is None
     assert payload["validation_required"] is True
 
 
-def test_selector_does_not_claim_a_model_fits_when_vram_is_too_low():
+def test_selector_picks_wan22_only_when_24_gib_is_available():
     response = client.post(
         "/v1/open-weights/select", headers=AUTH,
-        json={"available_vram_gib": 4.0},
+        json={"available_vram_gib": 24.0},
     )
     assert response.status_code == 200
-    assert response.json()["selected"] is None
-    assert response.json()["status"] == "no_compatible_model"
+    assert response.json()["selected"]["id"] == "wan22-ti2v-5b"
+    assert response.json()["status"] == "selected"
 
 
 def test_selector_rejects_unknown_model():
@@ -64,7 +64,7 @@ def test_validation_does_not_claim_ready_without_worker(monkeypatch):
     monkeypatch.delenv("RIKSDO_VIDEO_WORKER_URL", raising=False)
     response = client.post(
         "/v1/open-weights/validate", headers=AUTH,
-        json={"model_id": "wan21-t2v-1.3b"},
+        json={"model_id": "wan22-ti2v-5b"},
     )
     assert response.status_code == 200
     assert response.json()["valid"] is False
@@ -78,9 +78,9 @@ def test_validation_requires_exact_model_gpu_and_capability(monkeypatch):
         def json(self):
             return {
                 "status": "ready",
-                "model": "Wan-AI/Wan2.1-T2V-1.3B",
+                "model": "Wan-AI/Wan2.2-TI2V-5B",
                 "cuda_available": True,
-                "gpu_vram_gib": 15.0,
+                "gpu_vram_gib": 24.0,
                 "capabilities": ["text_to_video"],
             }
 
@@ -111,7 +111,7 @@ def test_validation_rejects_wrong_loaded_model(monkeypatch):
 
     result = validate_worker("wan21-t2v-1.3b", {
         "status": "ready",
-        "model": "Wan-AI/Wan2.2-TI2V-5B-Diffusers",
+        "model": "Wan-AI/Wan2.1-T2V-1.3B",
         "cuda_available": True,
         "gpu_vram_gib": 24,
         "capabilities": ["text_to_video"],
