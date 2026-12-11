@@ -104,8 +104,8 @@ public class ComputeService {
             jdbc.update("UPDATE compute_jobs SET result=COALESCE(result,'{}'::jsonb) || ?::jsonb WHERE job_id=? AND worker_id=?",
                 json(artifact), jobId, workerId);
             return artifact;
-        } catch (IllegalStateException ex) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        } catch (IOException ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not store generated video.");
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
         }
