@@ -18,10 +18,12 @@ public class ComputeService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final String workerToken;
+    private final ComputeArtifactStorage artifactStorage;
 
     public ComputeService(JdbcTemplate jdbc, ObjectMapper mapper,
-                          @Value("${riksdo.compute.worker-token:}") String workerToken) {
-        this.jdbc = jdbc; this.mapper = mapper; this.workerToken = workerToken;
+                          @Value("${riksdo.compute.worker-token:}") String workerToken,
+                          ComputeArtifactStorage artifactStorage) {
+        this.jdbc = jdbc; this.mapper = mapper; this.workerToken = workerToken; this.artifactStorage = artifactStorage;
     }
 
     public void authorizeWorker(String header) {
@@ -90,6 +92,23 @@ public class ComputeService {
     }
 
     @Transactional
+    public Map<String,Object> storeArtifact(String workerId, UUID jobId, byte[] mp4) {
+        ensureWorker(workerId);
+        Integer owned = jdbc.queryForObject("SELECT count(*) FROM compute_jobs WHERE job_id=? AND worker_id=? AND status='RUNNING'", Integer.class, jobId, workerId);
+        if (owned == null || owned == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Job is not running on this worker");
+        try {
+            Map<String,Object> artifact = artifactStorage.save(jobId, mp4);
+            jdbc.update("UPDATE compute_jobs SET result=COALESCE(result,'{}'::jsonb) || ?::jsonb WHERE job_id=? AND worker_id=?",
+                json(artifact), jobId, workerId);
+            return artifact;
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
+        }
+    }
+
+    @Transactional
     public Map<String,Object> complete(String workerId, UUID jobId, JsonNode result) {
         ensureWorker(workerId);
         int n=jdbc.update("UPDATE compute_jobs SET status='SUCCEEDED',result=?::jsonb,completed_at=now() WHERE job_id=? AND worker_id=? AND status='RUNNING'",
@@ -110,7 +129,17 @@ public class ComputeService {
     public Map<String,Object> job(UUID id) {
         List<Map<String,Object>> rows=jdbc.queryForList("SELECT job_id,modality,status,payload,result,error_message,created_at,claimed_at,completed_at FROM compute_jobs WHERE job_id=?",id);
         if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Compute job not found");
-        return rows.get(0);
+        Map<String,Object> row = new LinkedHashMap<>(rows.get(0));
+        Object result = row.get("result");
+        if (result instanceof org.postgresql.util.PGobject pg && pg.getValue() != null) {
+            try {
+                JsonNode resultNode = mapper.readTree(pg.getValue());
+                if (resultNode.hasNonNull("artifact_key")) row.put("video_url", artifactStorage.downloadUrl(resultNode.get("artifact_key").asText()));
+            } catch (Exception ignored) { }
+        } else if (result instanceof Map<?,?> resultMap && resultMap.get("artifact_key") != null) {
+            row.put("video_url", artifactStorage.downloadUrl(String.valueOf(resultMap.get("artifact_key"))));
+        }
+        return row;
     }
 
     private void ensureWorker(String id) {
