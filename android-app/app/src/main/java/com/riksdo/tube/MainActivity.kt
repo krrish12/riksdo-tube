@@ -651,10 +651,22 @@ private fun CreateScreen(
             }
         }
         Text("VIDEO LENGTH", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(5, 10, 15, 30, 60).forEach { seconds ->
-                OutlinedButton(onClick = { onDurationChange(seconds) }, modifier = Modifier.weight(1f)) {
-                    Text(if (durationSeconds == seconds) "${seconds}s ✓" else "${seconds}s")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(5, 10, 15, 30, 60).chunked(3).forEach { durationRow ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    durationRow.forEach { seconds ->
+                        OutlinedButton(
+                            onClick = { onDurationChange(seconds) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                if (durationSeconds == seconds) "${seconds} sec ✓" else "${seconds} sec",
+                                maxLines = 1,
+                                softWrap = false,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -793,10 +805,23 @@ private fun AiVideoScreen(
             shape = RoundedCornerShape(16.dp)
         )
         Text("VIDEO LENGTH", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(5, 10, 15, 30, 60).forEach { seconds ->
-                OutlinedButton(onClick = { onDurationChange(seconds) }, enabled = !isGenerating, modifier = Modifier.weight(1f)) {
-                    Text(if (durationSeconds == seconds) "${seconds}s ✓" else "${seconds}s")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(5, 10, 15, 30, 60).chunked(3).forEach { durationRow ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    durationRow.forEach { seconds ->
+                        OutlinedButton(
+                            onClick = { onDurationChange(seconds) },
+                            enabled = !isGenerating,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                if (durationSeconds == seconds) "${seconds} sec ✓" else "${seconds} sec",
+                                maxLines = 1,
+                                softWrap = false,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
                 }
             }
         }
