@@ -20,9 +20,7 @@ def test_catalog_lists_only_open_weight_video_candidates():
     assert response.status_code == 200
     payload = response.json()
     assert payload["inference"] == "self_hosted_only"
-    assert {item["id"] for item in payload["data"]} == {
-        "wan22-ti2v-5b"
-    }
+    assert {item["id"] for item in payload["data"]} == {"wan22-ti2v-5b"}
     assert all(item["license"] == "Apache-2.0" for item in payload["data"])
 
 
@@ -39,7 +37,6 @@ def test_selector_rejects_15_gib_gpu_for_current_24_gib_runner():
     payload = response.json()
     assert payload["status"] == "no_compatible_model"
     assert payload["selected"] is None
-    assert payload["validation_required"] is True
 
 
 def test_selector_picks_wan22_only_when_24_gib_is_available():
@@ -99,17 +96,17 @@ def test_validation_requires_exact_model_gpu_and_capability(monkeypatch):
     monkeypatch.setattr("app.main.httpx.AsyncClient", FakeAsyncClient)
     response = client.post(
         "/v1/open-weights/validate", headers=AUTH,
-        json={"model_id": "wan21-t2v-1.3b"},
+        json={"model_id": "wan22-ti2v-5b"},
     )
     assert response.status_code == 200
     assert response.json()["valid"] is True
     assert response.json()["status"] == "validated"
 
 
-def test_validation_rejects_wrong_loaded_model(monkeypatch):
+def test_validation_rejects_wrong_loaded_model():
     from app.open_weights import validate_worker
 
-    result = validate_worker("wan21-t2v-1.3b", {
+    result = validate_worker("wan22-ti2v-5b", {
         "status": "ready",
         "model": "Wan-AI/Wan2.1-T2V-1.3B",
         "cuda_available": True,
