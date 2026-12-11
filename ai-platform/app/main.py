@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from .capabilities import WORKERS, all_capabilities, worker_url
 from .engine import QwenChatEngine
 from .schemas import ChatCompletionRequest, MediaTaskRequest
+from .open_weights import list_models, select_model, validate_worker
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("riksdo.ai")
@@ -269,6 +270,59 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
             media_type=upstream.headers.get("content-type", "video/mp4"),
             headers=headers_out,
         )
+
+    @app.get("/v1/open-weights/models")
+    async def open_weight_models(request: Request):
+        authorize(request)
+        return {"object": "list", "data": list_models("text_to_video"), "source": "RIKSDO_STATIC_CATALOG", "inference": "self_hosted_only"}
+
+    @app.post("/v1/open-weights/select")
+    async def open_weight_select(request: Request):
+        authorize(request)
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                raise ValueError("Request body must be a JSON object")
+            vram = float(body.get("available_vram_gib", 0))
+            if not 0 <= vram <= 1024:
+                raise ValueError("available_vram_gib must be between 0 and 1024")
+            selected = select_model(vram, str(body.get("modality", "text_to_video")),
+                                    body.get("preferred_model"))
+            return {**selected, "validation_required": True,
+                    "validation_endpoint": "/v1/open-weights/validate"}
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/v1/open-weights/validate")
+    async def open_weight_validate(request: Request):
+        authorize(request)
+        try:
+            body = await request.json()
+            model_id = str(body.get("model_id", ""))
+            # Only the configured RIKSDO worker is probed; clients cannot supply URLs.
+            target = worker_url("text_to_video")
+            if not target:
+                return {"valid": False, "status": "worker_not_configured",
+                        "model": model_id,
+                        "reason": "No RIKSDO-owned video worker is connected. No external provider is used."}
+            config = WORKERS["text_to_video"]
+            token = os.getenv(f"{config['env']}_TOKEN", "").strip()
+            headers = {"Authorization": f"Bearer {token}"} if token else {}
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                response = await client.get(f"{target.rstrip('/')}/health", headers=headers)
+                if not response.is_success:
+                    return {"valid": False, "status": "worker_unhealthy",
+                            "http_status": response.status_code,
+                            "reason": "Configured RIKSDO worker health check failed."}
+                result = validate_worker(model_id, response.json())
+                result["worker_url_configured"] = True
+                return result
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail="Invalid validation request") from exc
+        except httpx.HTTPError as exc:
+            logger.warning("Open-weight worker validation failed: %s", exc)
+            return {"valid": False, "status": "worker_unreachable",
+                    "reason": "Configured RIKSDO worker could not be reached."}
 
     @app.get("/v1/gpu/video/provider-status")
     async def cloud_gpu_video_provider_status(request: Request):
