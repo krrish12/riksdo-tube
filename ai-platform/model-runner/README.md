@@ -24,14 +24,8 @@ First boot downloads model weights. Keep the model runner private to the worker;
 - GET /v1/videos/{job_id}: streams the MP4.
 
 Set the worker's RIKSDO_MODEL_RUNNER_URL to the runner's private URL, such as http://127.0.0.1:8092.
-## Persistent artifact delivery
+## MP4 delivery
 
-The worker downloads the MP4 from the private model runner and uploads it to the backend's S3-compatible artifact endpoint. The backend stores the object and returns a short-lived signed download URL from the authenticated job-status endpoint.
+The worker downloads the generated MP4 from the private model runner and uploads it to the backend. The backend stores it temporarily under `RIKSDO_VIDEO_STORAGE_DIR` (default `/tmp/riksdo-videos`) and exposes an authenticated download URL through the job-status response. No S3/R2 bucket or storage credentials are required.
 
-Configure an S3-compatible bucket on the backend:
-- `RIKSDO_S3_BUCKET`: bucket name
-- `RIKSDO_S3_REGION`: region (Cloudflare R2 uses `auto`)
-- `RIKSDO_S3_ENDPOINT`: S3 endpoint URL (for R2: `https://<account-id>.r2.cloudflarestorage.com`)
-- `RIKSDO_S3_ACCESS_KEY` and `RIKSDO_S3_SECRET_KEY`: bucket credentials
-
-Do not expose bucket credentials to the browser or mobile app. Without these settings, artifact upload deliberately fails with HTTP 503 instead of reporting a completed, downloadable video. The storage provider may have free-tier limits; verify current pricing and usage before enabling it.
+The default Render filesystem is ephemeral: files can disappear after a restart or redeploy. Use a persistent disk or external object storage only when durable video retention is needed.
