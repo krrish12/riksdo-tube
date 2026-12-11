@@ -59,9 +59,11 @@ async def startup():
 
 @app.get('/health')
 async def health():
+    cuda_available = torch.cuda.is_available()
+    vram_gib = round(torch.cuda.get_device_properties(0).total_memory / (1024 ** 3), 2) if cuda_available else 0
     if pipe is None:
-        return {'status': 'unavailable', 'model': MODEL_ID, 'error': load_error, 'cuda_available': torch.cuda.is_available(), 'capabilities': []}
-    return {'status': 'ready', 'model': MODEL_ID, 'device': torch.cuda.get_device_name(0), 'capabilities': ['text_to_video'], 'fps': FPS, 'max_frames': MAX_FRAMES, 'max_duration_seconds': 5}
+        return {'status': 'unavailable', 'model': MODEL_ID, 'error': load_error, 'cuda_available': cuda_available, 'gpu_name': torch.cuda.get_device_name(0) if cuda_available else None, 'gpu_vram_gib': vram_gib, 'capabilities': []}
+    return {'status': 'ready', 'model': MODEL_ID, 'device': torch.cuda.get_device_name(0), 'cuda_available': True, 'gpu_name': torch.cuda.get_device_name(0), 'gpu_vram_gib': vram_gib, 'capabilities': ['text_to_video'], 'fps': FPS, 'max_frames': MAX_FRAMES, 'max_duration_seconds': 5}
 
 @app.post('/v1/generate')
 async def generate(req: GenerateRequest):
