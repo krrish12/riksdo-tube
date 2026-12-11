@@ -82,7 +82,7 @@ public class ComputeService {
         if (supported.isEmpty()) { Map<String,Object> idle = new LinkedHashMap<>(); idle.put("job", null); idle.put("status", "IDLE"); return idle; }
         String placeholders = String.join(",", Collections.nCopies(supported.size(), "?"));
         String sql = "SELECT job_id,modality,payload FROM compute_jobs WHERE status='QUEUED' AND modality IN (" +
-            placeholders + ") ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1";
+            placeholders + ") ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED";
         List<Map<String,Object>> rows=jdbc.queryForList(sql, supported.toArray());
         if(rows.isEmpty()) { Map<String,Object> idle = new LinkedHashMap<>(); idle.put("job", null); idle.put("status", "IDLE"); return idle; }
         Map<String,Object> row=rows.get(0);
