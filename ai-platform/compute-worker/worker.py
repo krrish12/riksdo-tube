@@ -42,7 +42,7 @@ async def runner_ready():
         return False
     try:
         r = await client.get(f"{MODEL_RUNNER_URL}/health", timeout=5)
-        return r.is_success and r.json().get("status") in ("ready", "ok")
+        return r.is_success and r.json().get("status") in ("ready", "ok") and bool(set(CAPABILITIES).intersection(r.json().get("capabilities") or []))
     except Exception:
         return False
 
@@ -59,7 +59,11 @@ async def run_loop():
             try:
                 hardware = await hardware_info()
                 ready = await runner_ready()
-                capabilities = CAPABILITIES if ready and hardware.get("cuda_available") else []
+                runner_caps = []
+                if ready:
+                    runner_response = await client.get(f"{MODEL_RUNNER_URL}/health", timeout=5)
+                    runner_caps = runner_response.json().get("capabilities") or []
+                capabilities = [cap for cap in CAPABILITIES if cap in runner_caps] if ready and hardware.get("cuda_available") else []
                 if not capabilities:
                     worker_state.update(status="waiting_for_gpu_model_runner", last_error=None)
                 else:
