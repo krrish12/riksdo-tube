@@ -83,7 +83,7 @@ def test_worker_does_not_advertise_unimplemented_capabilities():
 
 
 def test_process_claimed_job_generates_uploads_and_completes(monkeypatch):
-    video_bytes = b"RIKSDO-TEST-MP4" + (b"x" * 256)
+    video_bytes = b"\\x00\\x00\\x00\\x18ftypisom" + (b"x" * 256)
     requests = []
     completions = []
 
