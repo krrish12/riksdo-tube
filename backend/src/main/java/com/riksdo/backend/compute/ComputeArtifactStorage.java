@@ -11,24 +11,41 @@ import java.util.UUID;
 
 @Service
 public class ComputeArtifactStorage {
+    private static final long MAX_VIDEO_BYTES = 500L * 1024 * 1024;
     private final Path outputDir;
 
     public ComputeArtifactStorage(@Value("${RIKSDO_VIDEO_STORAGE_DIR:/tmp/riksdo-videos}") String outputDir) {
         this.outputDir = Paths.get(outputDir).toAbsolutePath().normalize();
     }
 
-    public Map<String,Object> save(UUID jobId, InputStream input, long size) throws IOException {
-        if (size <= 0) throw new IllegalArgumentException("Uploaded MP4 is empty.");
-        if (size > 500L * 1024 * 1024) throw new IllegalArgumentException("Video exceeds 500 MB.");
+    public Map<String,Object> save(UUID jobId, InputStream input, long declaredSize) throws IOException {
+        if (declaredSize <= 0) throw new IllegalArgumentException("Uploaded MP4 is empty.");
+        if (declaredSize > MAX_VIDEO_BYTES) throw new IllegalArgumentException("Video exceeds 500 MB.");
         Files.createDirectories(outputDir);
         Path target = outputDir.resolve(jobId + ".mp4").normalize();
         if (!target.getParent().equals(outputDir)) throw new IllegalArgumentException("Invalid video file name.");
-        Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
-        if (Files.size(target) < 100) {
-            Files.deleteIfExists(target);
-            throw new IllegalArgumentException("Uploaded video is not a valid MP4 file.");
+
+        Path temporary = Files.createTempFile(outputDir, jobId.toString(), ".upload");
+        try {
+            Files.copy(input, temporary, StandardCopyOption.REPLACE_EXISTING);
+            long actualSize = Files.size(temporary);
+            if (actualSize < 100) throw new IllegalArgumentException("Uploaded video is too small to be a valid MP4 file.");
+            if (actualSize > MAX_VIDEO_BYTES) throw new IllegalArgumentException("Video exceeds 500 MB.");
+            try (InputStream check = Files.newInputStream(temporary)) {
+                if (check.skip(4) != 4 || check.read() != 'f' || check.read() != 't'
+                        || check.read() != 'y' || check.read() != 'p') {
+                    throw new IllegalArgumentException("Uploaded file is not a valid MP4 container.");
+                }
+            }
+            try {
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return Map.of("artifact_path", target.toString(), "size_bytes", Files.size(target), "content_type", "video/mp4");
+        } finally {
+            Files.deleteIfExists(temporary);
         }
-        return Map.of("artifact_path", target.toString(), "size_bytes", Files.size(target), "content_type", "video/mp4");
     }
 
     public Path resolve(UUID jobId) {
