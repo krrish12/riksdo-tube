@@ -15,12 +15,13 @@ import static org.mockito.Mockito.*;
 class ComputeServiceTest {
     private JdbcTemplate jdbc;
     private ComputeService service;
+    private ComputeArtifactStorage artifactStorage;
 
     @BeforeEach
     void setUp() {
         jdbc = mock(JdbcTemplate.class);
-        service = new ComputeService(jdbc, new ObjectMapper(), "worker-secret",
-                mock(ComputeArtifactStorage.class));
+        artifactStorage = mock(ComputeArtifactStorage.class);
+        service = new ComputeService(jdbc, new ObjectMapper(), "worker-secret", artifactStorage);
         when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1);
     }
 
@@ -62,6 +63,6 @@ class ComputeServiceTest {
                         new java.io.ByteArrayInputStream(new byte[256]), 256));
 
         assertEquals(409, error.getStatusCode().value());
-        verifyNoInteractions(mock(ComputeArtifactStorage.class));
+        verifyNoInteractions(artifactStorage);
     }
 }
