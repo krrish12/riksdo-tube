@@ -174,3 +174,28 @@ def test_process_claimed_job_rejects_tiny_artifact(monkeypatch):
                 raise AssertionError("A tiny artifact must not be uploaded")
 
     asyncio.run(scenario())
+
+
+
+def test_process_claimed_job_rejects_non_mp4_container(monkeypatch):
+    monkeypatch.setattr(worker, "MODEL_RUNNER_URL", "http://runner")
+
+    def handler(request):
+        if request.method == "POST":
+            return httpx.Response(200, json={"video_url": "/v1/videos/job-bad"})
+        return httpx.Response(200, content=b"not-an-mp4" + (b"x" * 256))
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            try:
+                await process_claimed_job({
+                    "job_id": "job-bad",
+                    "modality": "text_to_video",
+                    "payload": {"prompt": "A test scene"},
+                }, http)
+            except RuntimeError as exc:
+                assert "not a valid MP4 container" in str(exc)
+            else:
+                raise AssertionError("A non-MP4 artifact must not be uploaded")
+
+    asyncio.run(scenario())
