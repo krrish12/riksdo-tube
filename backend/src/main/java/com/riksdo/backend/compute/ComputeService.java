@@ -90,8 +90,12 @@ public class ComputeService {
         if(rows.isEmpty()) { Map<String,Object> idle = new LinkedHashMap<>(); idle.put("job", null); idle.put("status", "IDLE"); return idle; }
         Map<String,Object> row=rows.get(0);
         UUID id=(UUID)row.get("job_id");
+        JsonNode payload = readJson(row.get("payload"));
+        if (payload == null || !payload.isObject()) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Queued compute job has an invalid JSON payload");
+        }
         jdbc.update("UPDATE compute_jobs SET status='RUNNING',worker_id=?,claimed_at=now() WHERE job_id=?",workerId,id);
-        return Map.of("status","CLAIMED","job",Map.of("job_id",id.toString(),"modality",row.get("modality"),"payload",row.get("payload")));
+        return Map.of("status","CLAIMED","job",Map.of("job_id",id.toString(),"modality",row.get("modality"),"payload",payload));
     }
 
     @Transactional
@@ -161,6 +165,17 @@ public class ComputeService {
         Integer n=jdbc.queryForObject("SELECT count(*) FROM compute_workers WHERE worker_id=? AND status='ONLINE' AND last_heartbeat_at > now() - interval '90 seconds'",Integer.class,id);
         if(n==null || n==0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Worker is offline; register or heartbeat first");
     }
+    private JsonNode readJson(Object value) {
+        if (value == null) return null;
+        try {
+            if (value instanceof JsonNode node) return node;
+            if (value instanceof Map<?,?>) return mapper.valueToTree(value);
+            return mapper.readTree(value.toString());
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Stored compute job JSON is invalid");
+        }
+    }
+
     private String json(Object value) {
         try { return mapper.writeValueAsString(value); } catch(Exception e) { throw new IllegalArgumentException("Cannot encode JSON",e); }
     }
