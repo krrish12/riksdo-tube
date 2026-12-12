@@ -199,3 +199,32 @@ def test_process_claimed_job_rejects_non_mp4_container(monkeypatch):
                 raise AssertionError("A non-MP4 artifact must not be uploaded")
 
     asyncio.run(scenario())
+
+
+def test_process_claimed_job_rejects_unsafe_local_video_routes(monkeypatch):
+    monkeypatch.setattr(worker, "MODEL_RUNNER_URL", "http://runner")
+    unsafe_routes = [
+        "/v1/videos/../secret",
+        "/v1/videos/job-123?redirect=https://evil.example",
+        "/v1/videos/%2e%2e%2fsecret",
+        "/v1/videos/job-123/extra",
+    ]
+
+    for route in unsafe_routes:
+        def handler(request, route=route):
+            return httpx.Response(200, json={"video_url": route})
+
+        async def scenario():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+                try:
+                    await process_claimed_job({
+                        "job_id": "job-safe",
+                        "modality": "text_to_video",
+                        "payload": {"prompt": "A test scene"},
+                    }, http)
+                except RuntimeError as exc:
+                    assert "invalid video URL" in str(exc)
+                else:
+                    raise AssertionError(f"Unsafe runner route was accepted: {route}")
+
+        asyncio.run(scenario())
