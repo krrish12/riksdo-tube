@@ -1,8 +1,12 @@
+import asyncio
 import sys
+
+import httpx
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "compute-worker"))
-from worker import compatible_runner_health, capabilities_for_runner, build_generation_request
+import worker
+from worker import compatible_runner_health, capabilities_for_runner, build_generation_request, process_claimed_job
 
 
 def healthy(**overrides):
@@ -75,3 +79,98 @@ def test_worker_advertises_capabilities_only_for_verified_runner():
 def test_worker_does_not_advertise_unimplemented_capabilities():
     assert capabilities_for_runner(["text_to_video", "image_to_video"], healthy()) == ["text_to_video"]
     assert capabilities_for_runner(["image_to_video"], healthy()) == []
+
+
+
+def test_process_claimed_job_generates_uploads_and_completes(monkeypatch):
+    video_bytes = b"RIKSDO-TEST-MP4" + (b"x" * 256)
+    requests = []
+    completions = []
+
+    async def fake_manager_post(path, payload):
+        completions.append((path, payload))
+        return {"status": "completed"}
+
+    monkeypatch.setattr(worker, "MODEL_RUNNER_URL", "http://runner")
+    monkeypatch.setattr(worker, "MANAGER_URL", "http://manager")
+    monkeypatch.setattr(worker, "WORKER_ID", "worker-test")
+    monkeypatch.setattr(worker, "WORKER_TOKEN", "test-token")
+    monkeypatch.setattr(worker, "manager_post", fake_manager_post)
+
+    def handler(request):
+        requests.append(request)
+        if request.method == "POST" and request.url.path == "/v1/generate":
+            return httpx.Response(200, json={
+                "video_url": "/v1/videos/job-123",
+                "file_name": "generated.mp4",
+                "duration_seconds": 5,
+            })
+        if request.method == "GET" and request.url.path == "/v1/videos/job-123":
+            return httpx.Response(200, content=video_bytes)
+        if request.method == "POST" and request.url.path.endswith("/artifact"):
+            assert request.headers["authorization"] == "Bearer test-token"
+            assert b"generated.mp4" in request.content
+            assert video_bytes in request.content
+            return httpx.Response(200, json={"artifact_url": "/videos/job-123.mp4", "size_bytes": len(video_bytes)})
+        return httpx.Response(404)
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            return await process_claimed_job({
+                "job_id": "job-123",
+                "modality": "text_to_video",
+                "payload": {"prompt": "A test scene"},
+            }, http)
+
+    result = asyncio.run(scenario())
+    assert result["artifact_url"] == "/videos/job-123.mp4"
+    assert len(completions) == 1
+    assert completions[0][0].endswith("/jobs/job-123/complete")
+    assert completions[0][1]["result"]["size_bytes"] == len(video_bytes)
+    assert [request.method for request in requests] == ["POST", "GET", "POST"]
+
+
+def test_process_claimed_job_rejects_invalid_video_route(monkeypatch):
+    monkeypatch.setattr(worker, "MODEL_RUNNER_URL", "http://runner")
+
+    def handler(request):
+        return httpx.Response(200, json={"video_url": "https://untrusted.example/video.mp4"})
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            try:
+                await process_claimed_job({
+                    "job_id": "job-456",
+                    "modality": "text_to_video",
+                    "payload": {"prompt": "A test scene"},
+                }, http)
+            except RuntimeError as exc:
+                assert "invalid video URL" in str(exc)
+            else:
+                raise AssertionError("An external video URL must be rejected")
+
+    asyncio.run(scenario())
+
+
+def test_process_claimed_job_rejects_tiny_artifact(monkeypatch):
+    monkeypatch.setattr(worker, "MODEL_RUNNER_URL", "http://runner")
+
+    def handler(request):
+        if request.method == "POST":
+            return httpx.Response(200, json={"video_url": "/v1/videos/job-789"})
+        return httpx.Response(200, content=b"too-small")
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            try:
+                await process_claimed_job({
+                    "job_id": "job-789",
+                    "modality": "text_to_video",
+                    "payload": {"prompt": "A test scene"},
+                }, http)
+            except RuntimeError as exc:
+                assert "empty or invalid MP4" in str(exc)
+            else:
+                raise AssertionError("A tiny artifact must not be uploaded")
+
+    asyncio.run(scenario())
