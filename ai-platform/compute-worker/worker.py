@@ -88,6 +88,45 @@ async def manager_post(path, payload):
     r.raise_for_status()
     return r.json()
 
+async def process_claimed_job(job: dict, http: httpx.AsyncClient):
+    """Generate, download, upload, and complete one claimed video job."""
+    request = build_generation_request(job)
+    result = await http.post(
+        f"{MODEL_RUNNER_URL}/v1/generate",
+        json=request,
+        timeout=float(os.getenv("RIKSDO_MODEL_TIMEOUT_SECONDS", "1800")),
+    )
+    result.raise_for_status()
+    generation = result.json()
+    video_path = generation.get("video_url")
+    if not isinstance(video_path, str) or not video_path.startswith("/v1/videos/"):
+        raise RuntimeError("Model runner returned an invalid video URL")
+
+    with tempfile.NamedTemporaryFile(suffix=".mp4") as video_file:
+        async with http.stream("GET", f"{MODEL_RUNNER_URL}{video_path}", timeout=300) as video_response:
+            video_response.raise_for_status()
+            async for chunk in video_response.aiter_bytes():
+                video_file.write(chunk)
+        video_file.flush()
+        if video_file.tell() <= 100:
+            raise RuntimeError("Model runner returned an empty or invalid MP4 artifact")
+        video_file.seek(0)
+        artifact_response = await http.post(
+            f"{MANAGER_URL}/api/v1/compute/workers/{WORKER_ID}/jobs/{job['job_id']}/artifact",
+            headers=auth(),
+            files={"file": (generation.get("file_name") or "generated.mp4", video_file, "video/mp4")},
+            timeout=600,
+        )
+        artifact_response.raise_for_status()
+        artifact = artifact_response.json()
+
+    await manager_post(
+        f"/api/v1/compute/workers/{WORKER_ID}/jobs/{job['job_id']}/complete",
+        {"result": {**generation, **artifact}},
+    )
+    return {**generation, **artifact}
+
+
 async def run_loop():
     global client
     async with httpx.AsyncClient() as http:
@@ -118,28 +157,7 @@ async def run_loop():
                     if job:
                         worker_state.update(status="busy", last_job=job.get("job_id"))
                         try:
-                            result = await http.post(f"{MODEL_RUNNER_URL}/v1/generate",
-                                json=build_generation_request(job),
-                                timeout=float(os.getenv("RIKSDO_MODEL_TIMEOUT_SECONDS", "1800")))
-                            result.raise_for_status()
-                            generation = result.json()
-                            video_path = generation.get("video_url")
-                            if not video_path:
-                                raise RuntimeError("Model runner did not return a video URL")
-                            with tempfile.NamedTemporaryFile(suffix=".mp4") as video_file:
-                                async with http.stream("GET", f"{MODEL_RUNNER_URL}{video_path}", timeout=300) as video_response:
-                                    video_response.raise_for_status()
-                                    async for chunk in video_response.aiter_bytes():
-                                        video_file.write(chunk)
-                                video_file.flush()
-                                video_file.seek(0)
-                                artifact_response = await http.post(
-                                    f"{MANAGER_URL}/api/v1/compute/workers/{WORKER_ID}/jobs/{job['job_id']}/artifact",
-                                    headers=auth(),
-                                    files={"file": (generation.get("file_name") or "generated.mp4", video_file, "video/mp4")},
-                                    timeout=600)
-                                artifact_response.raise_for_status()
-                                await manager_post(f"/api/v1/compute/workers/{WORKER_ID}/jobs/{job['job_id']}/complete", {"result": {**generation, **artifact_response.json()}})
+                            await process_claimed_job(job, http)
                             worker_state.update(status="ready", last_error=None)
                         except Exception as exc:
                             await manager_post(f"/api/v1/compute/workers/{WORKER_ID}/jobs/{job['job_id']}/fail", {"error": str(exc)[:1800]})
