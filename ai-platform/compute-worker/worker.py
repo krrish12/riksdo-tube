@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import re
 import socket
 import tempfile
 
@@ -99,7 +100,7 @@ async def process_claimed_job(job: dict, http: httpx.AsyncClient):
     result.raise_for_status()
     generation = result.json()
     video_path = generation.get("video_url")
-    if not isinstance(video_path, str) or not video_path.startswith("/v1/videos/"):
+    if not isinstance(video_path, str) or not re.fullmatch(r"/v1/videos/[A-Za-z0-9_-]{1,128}", video_path):
         raise RuntimeError("Model runner returned an invalid video URL")
 
     with tempfile.NamedTemporaryFile(suffix=".mp4") as video_file:
