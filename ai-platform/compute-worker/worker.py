@@ -95,13 +95,15 @@ async def run_loop():
         while True:
             try:
                 hardware = await hardware_info()
-                ready = await runner_ready()
-                runner_caps = []
-                if ready:
-                    runner_response = await client.get(f"{MODEL_RUNNER_URL}/health", timeout=5)
-                    runner_caps = runner_response.json().get("capabilities") or []
-                capabilities = [cap for cap in CAPABILITIES if cap == "text_to_video" and cap in runner_caps] if ready else []
-                capabilities = capabilities_for_runner(CAPABILITIES, {"status": "ready", "model": REQUIRED_MODEL_ID, "cuda_available": True, "gpu_vram_gib": MIN_GPU_VRAM_GIB, "capabilities": runner_caps}) if ready else []
+                runner_health = {}
+                if MODEL_RUNNER_URL:
+                    try:
+                        runner_response = await client.get(f"{MODEL_RUNNER_URL}/health", timeout=5)
+                        if runner_response.is_success:
+                            runner_health = runner_response.json()
+                    except Exception:
+                        pass
+                capabilities = capabilities_for_runner(CAPABILITIES, runner_health)
                 worker_state.update(capabilities=capabilities)
                 if not capabilities:
                     worker_state.update(status="waiting_for_gpu_model_runner", last_error=None)
