@@ -36,6 +36,13 @@ def compatible_runner_health(health: dict) -> bool:
     except (TypeError, ValueError):
         return False
 
+def capabilities_for_runner(configured: list[str], health: dict) -> list[str]:
+    """Advertise only capabilities supported by the verified local runner."""
+    if not compatible_runner_health(health):
+        return []
+    return [cap for cap in configured if cap == "text_to_video"]
+
+
 def build_generation_request(job: dict) -> dict:
     """Validate a claimed job and prevent user payload from overriding its modality."""
     if not isinstance(job, dict) or job.get("modality") != "text_to_video":
@@ -46,7 +53,7 @@ def build_generation_request(job: dict) -> dict:
     return {**payload, "modality": "text_to_video"}
 client: httpx.AsyncClient | None = None
 worker_task: asyncio.Task | None = None
-worker_state = {"status": "starting", "last_error": None, "last_job": None}
+worker_state = {"status": "starting", "last_error": None, "last_job": None, "capabilities": []}
 
 def auth():
     return {"Authorization": f"Bearer {WORKER_TOKEN}"}
@@ -94,6 +101,8 @@ async def run_loop():
                     runner_response = await client.get(f"{MODEL_RUNNER_URL}/health", timeout=5)
                     runner_caps = runner_response.json().get("capabilities") or []
                 capabilities = [cap for cap in CAPABILITIES if cap == "text_to_video" and cap in runner_caps] if ready else []
+                capabilities = capabilities_for_runner(CAPABILITIES, {"status": "ready", "model": REQUIRED_MODEL_ID, "cuda_available": True, "gpu_vram_gib": MIN_GPU_VRAM_GIB, "capabilities": runner_caps}) if ready else []
+                worker_state.update(capabilities=capabilities)
                 if not capabilities:
                     worker_state.update(status="waiting_for_gpu_model_runner", last_error=None)
                 else:
@@ -157,4 +166,4 @@ async def shutdown():
 async def health():
     hardware = await hardware_info()
     return {"status": "ready" if worker_state["status"] == "ready" else worker_state["status"],
-            "worker_id": WORKER_ID, "capabilities": CAPABILITIES, "hardware": hardware, **worker_state}
+            "worker_id": WORKER_ID, "capabilities": worker_state.get("capabilities", []), "hardware": hardware, **worker_state}
