@@ -35,6 +35,15 @@ def compatible_runner_health(health: dict) -> bool:
         )
     except (TypeError, ValueError):
         return False
+
+def build_generation_request(job: dict) -> dict:
+    """Validate a claimed job and prevent user payload from overriding its modality."""
+    if not isinstance(job, dict) or job.get("modality") != "text_to_video":
+        raise ValueError("Worker only accepts text_to_video jobs")
+    payload = job.get("payload") or {}
+    if not isinstance(payload, dict):
+        raise ValueError("Compute job payload must be a JSON object")
+    return {**payload, "modality": "text_to_video"}
 client: httpx.AsyncClient | None = None
 worker_task: asyncio.Task | None = None
 worker_state = {"status": "starting", "last_error": None, "last_job": None}
@@ -99,7 +108,7 @@ async def run_loop():
                         worker_state.update(status="busy", last_job=job.get("job_id"))
                         try:
                             result = await http.post(f"{MODEL_RUNNER_URL}/v1/generate",
-                                json={"modality": job["modality"], **(job.get("payload") or {})},
+                                json=build_generation_request(job),
                                 timeout=float(os.getenv("RIKSDO_MODEL_TIMEOUT_SECONDS", "1800")))
                             result.raise_for_status()
                             generation = result.json()
