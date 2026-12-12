@@ -121,6 +121,17 @@ public class ComputeService {
         if (result != null && !result.isObject()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Job result must be a JSON object");
         }
+        Integer videoJob = jdbc.queryForObject(
+            "SELECT count(*) FROM compute_jobs WHERE job_id=? AND worker_id=? AND status='RUNNING' AND modality='text_to_video'",
+            Integer.class, jobId, workerId);
+        if (videoJob != null && videoJob > 0) {
+            Integer artifactRecorded = jdbc.queryForObject(
+                "SELECT count(*) FROM compute_jobs WHERE job_id=? AND worker_id=? AND status='RUNNING' AND COALESCE(result,'{}'::jsonb) ->> 'artifact_path' IS NOT NULL",
+                Integer.class, jobId, workerId);
+            if (artifactRecorded == null || artifactRecorded == 0 || artifactStorage.resolve(jobId) == null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "A stored MP4 artifact is required before completing a video job");
+            }
+        }
         int n=jdbc.update("UPDATE compute_jobs SET status='SUCCEEDED',result=COALESCE(result,'{}'::jsonb) || ?::jsonb,completed_at=now() WHERE job_id=? AND worker_id=? AND status='RUNNING' AND (modality <> 'text_to_video' OR COALESCE(result,'{}'::jsonb) ->> 'artifact_path' IS NOT NULL)",
             json(result == null ? mapper.createObjectNode() : result),jobId,workerId);
         if(n==0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Job is not running on this worker");
