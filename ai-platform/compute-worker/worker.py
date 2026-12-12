@@ -110,6 +110,9 @@ async def process_claimed_job(job: dict, http: httpx.AsyncClient):
         video_file.flush()
         if video_file.tell() <= 100:
             raise RuntimeError("Model runner returned an empty or invalid MP4 artifact")
+        video_file.seek(4)
+        if video_file.read(4) != b"ftyp":
+            raise RuntimeError("Model runner artifact is not a valid MP4 container")
         video_file.seek(0)
         artifact_response = await http.post(
             f"{MANAGER_URL}/api/v1/compute/workers/{WORKER_ID}/jobs/{job['job_id']}/artifact",
