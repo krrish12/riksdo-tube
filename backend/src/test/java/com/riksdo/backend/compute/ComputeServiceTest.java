@@ -1,0 +1,67 @@
+package com.riksdo.backend.compute;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class ComputeServiceTest {
+    private JdbcTemplate jdbc;
+    private ComputeService service;
+
+    @BeforeEach
+    void setUp() {
+        jdbc = mock(JdbcTemplate.class);
+        service = new ComputeService(jdbc, new ObjectMapper(), "worker-secret",
+                mock(ComputeArtifactStorage.class));
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1);
+    }
+
+    @Test
+    void videoJobCompletionRequiresStoredArtifact() {
+        UUID jobId = UUID.randomUUID();
+        when(jdbc.update(contains("UPDATE compute_jobs SET status='SUCCEEDED'"), any(), eq(jobId), eq("worker-1")))
+                .thenReturn(0);
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.complete("worker-1", jobId, new ObjectMapper().createObjectNode()));
+
+        verify(jdbc).update(argThat(sql -> sql.contains("modality <> 'text_to_video'")
+                && sql.contains("COALESCE(result,'{}'::jsonb) ? 'artifact_path'")),
+                any(), eq(jobId), eq("worker-1"));
+    }
+
+    @Test
+    void rejectsNonObjectCompletionResult() {
+        UUID jobId = UUID.randomUUID();
+        var invalidResult = new ObjectMapper().createArrayNode().add("not-an-object");
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.complete("worker-1", jobId, invalidResult));
+
+        assertEquals(400, error.getStatusCode().value());
+        verify(jdbc, never()).update(startsWith("UPDATE compute_jobs SET status='SUCCEEDED'"),
+                any(), any(), any());
+    }
+
+    @Test
+    void videoArtifactUploadIsRestrictedToRunningVideoJobs() {
+        UUID jobId = UUID.randomUUID();
+        when(jdbc.queryForObject(contains("AND modality='text_to_video'"), eq(Integer.class),
+                eq(jobId), eq("worker-1"))).thenReturn(0);
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.storeArtifact("worker-1", jobId,
+                        new java.io.ByteArrayInputStream(new byte[256]), 256));
+
+        assertEquals(409, error.getStatusCode().value());
+        verifyNoInteractions(mock(ComputeArtifactStorage.class));
+    }
+}
