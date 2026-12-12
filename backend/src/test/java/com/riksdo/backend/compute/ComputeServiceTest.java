@@ -26,17 +26,42 @@ class ComputeServiceTest {
     }
 
     @Test
-    void videoJobCompletionRequiresStoredArtifact() {
+    void videoJobCompletionRequiresStoredArtifactRecordAndFile() {
         UUID jobId = UUID.randomUUID();
-        when(jdbc.update(contains("UPDATE compute_jobs SET status='SUCCEEDED'"), any(), eq(jobId), eq("worker-1")))
-                .thenReturn(0);
+        when(jdbc.queryForObject(contains("artifact_path"), eq(Integer.class),
+                eq(jobId), eq("worker-1"))).thenReturn(0);
 
-        assertThrows(ResponseStatusException.class,
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> service.complete("worker-1", jobId, new ObjectMapper().createObjectNode()));
 
-        verify(jdbc).update(argThat(sql -> sql.contains("modality <> 'text_to_video'")
-                && sql.contains("COALESCE(result,'{}'::jsonb) ? 'artifact_path'")),
-                any(), eq(jobId), eq("worker-1"));
+        assertEquals(409, error.getStatusCode().value());
+        verify(jdbc, never()).update(startsWith("UPDATE compute_jobs SET status='SUCCEEDED'"),
+                any(), any(), any());
+    }
+
+    @Test
+    void videoJobCompletionRejectsMissingStoredFile() {
+        UUID jobId = UUID.randomUUID();
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.complete("worker-1", jobId, new ObjectMapper().createObjectNode()));
+
+        assertEquals(409, error.getStatusCode().value());
+        verify(artifactStorage).resolve(jobId);
+        verify(jdbc, never()).update(startsWith("UPDATE compute_jobs SET status='SUCCEEDED'"),
+                any(), any(), any());
+    }
+
+    @Test
+    void videoJobCompletesWhenArtifactRecordAndFileExist() {
+        UUID jobId = UUID.randomUUID();
+        when(artifactStorage.resolve(jobId)).thenReturn(java.nio.file.Path.of("/tmp/video.mp4"));
+        when(jdbc.update(contains("UPDATE compute_jobs SET status='SUCCEEDED'"), any(), eq(jobId), eq("worker-1")))
+                .thenReturn(1);
+
+        var response = service.complete("worker-1", jobId, new ObjectMapper().createObjectNode());
+
+        assertEquals("SUCCEEDED", response.get("status"));
+        verify(artifactStorage).resolve(jobId);
     }
 
     @Test
