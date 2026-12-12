@@ -32,8 +32,9 @@ public class ComputeArtifactStorage {
             if (actualSize < 100) throw new IllegalArgumentException("Uploaded video is too small to be a valid MP4 file.");
             if (actualSize > MAX_VIDEO_BYTES) throw new IllegalArgumentException("Video exceeds 500 MB.");
             try (InputStream check = Files.newInputStream(temporary)) {
-                if (check.skip(4) != 4 || check.read() != 'f' || check.read() != 't'
-                        || check.read() != 'y' || check.read() != 'p') {
+                byte[] header = check.readNBytes(8);
+                if (header.length != 8 || header[4] != 'f' || header[5] != 't'
+                        || header[6] != 'y' || header[7] != 'p') {
                     throw new IllegalArgumentException("Uploaded file is not a valid MP4 container.");
                 }
             }
