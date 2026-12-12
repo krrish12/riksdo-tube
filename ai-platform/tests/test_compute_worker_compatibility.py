@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "compute-worker"))
-from worker import compatible_runner_health, build_generation_request
+from worker import compatible_runner_health, capabilities_for_runner, build_generation_request
 
 
 def healthy(**overrides):
@@ -65,3 +65,13 @@ def test_generation_request_rejects_non_object_payload():
         assert "JSON object" in str(exc)
     else:
         raise AssertionError("Non-object payload should be rejected")
+
+
+def test_worker_advertises_capabilities_only_for_verified_runner():
+    assert capabilities_for_runner(["text_to_video"], healthy()) == ["text_to_video"]
+    assert capabilities_for_runner(["text_to_video"], healthy(cuda_available=False)) == []
+
+
+def test_worker_does_not_advertise_unimplemented_capabilities():
+    assert capabilities_for_runner(["text_to_video", "image_to_video"], healthy()) == ["text_to_video"]
+    assert capabilities_for_runner(["image_to_video"], healthy()) == []
