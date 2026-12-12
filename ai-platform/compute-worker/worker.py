@@ -16,9 +16,25 @@ WORKER_ID = os.getenv("RIKSDO_COMPUTE_WORKER_ID", socket.gethostname())
 DISPLAY_NAME = os.getenv("RIKSDO_COMPUTE_WORKER_NAME", WORKER_ID)
 MODEL_RUNNER_URL = os.getenv("RIKSDO_MODEL_RUNNER_URL", "").rstrip("/")
 POLL_SECONDS = max(3, int(os.getenv("RIKSDO_COMPUTE_POLL_SECONDS", "8")))
-CAPABILITIES = [v.strip() for v in os.getenv("RIKSDO_COMPUTE_CAPABILITIES", "text_to_video,image_to_video").split(",") if v.strip()]
+CAPABILITIES = [v.strip() for v in os.getenv("RIKSDO_COMPUTE_CAPABILITIES", "text_to_video").split(",") if v.strip()]
 
-app = FastAPI(title="RIKSDO Compute Worker", version="0.1.0")
+app = FastAPI(title="RIKSDO Compute Worker", version="0.2.0")
+REQUIRED_MODEL_ID = "Wan-AI/Wan2.2-TI2V-5B"
+MIN_GPU_VRAM_GIB = 24.0
+
+
+def compatible_runner_health(health: dict) -> bool:
+    """Fail closed unless the exact locally loaded model and GPU profile are ready."""
+    try:
+        return (
+            health.get("status") == "ready"
+            and health.get("model") == REQUIRED_MODEL_ID
+            and health.get("cuda_available") is True
+            and float(health.get("gpu_vram_gib", 0)) >= MIN_GPU_VRAM_GIB
+            and "text_to_video" in (health.get("capabilities") or [])
+        )
+    except (TypeError, ValueError):
+        return False
 client: httpx.AsyncClient | None = None
 worker_task: asyncio.Task | None = None
 worker_state = {"status": "starting", "last_error": None, "last_job": None}
@@ -28,7 +44,7 @@ def auth():
 
 async def hardware_info():
     info = {"hostname": WORKER_ID, "model_runner_configured": bool(MODEL_RUNNER_URL),
-            "cuda_available": False, "gpu_name": None, "gpu_vram_gib": 0}
+            "cuda_available": False, "gpu_name": None, "gpu_vram_gib": 0, "loaded_model": None}
     if MODEL_RUNNER_URL and client is not None:
         try:
             response = await client.get(f"{MODEL_RUNNER_URL}/health", timeout=5)
@@ -36,7 +52,8 @@ async def hardware_info():
                 health = response.json()
                 info.update({"cuda_available": bool(health.get("cuda_available")),
                              "gpu_name": health.get("gpu_name") or health.get("device"),
-                             "gpu_vram_gib": health.get("gpu_vram_gib", 0)})
+                             "gpu_vram_gib": health.get("gpu_vram_gib", 0),
+                             "loaded_model": health.get("model")})
         except Exception:
             pass
     return info
@@ -46,7 +63,7 @@ async def runner_ready():
         return False
     try:
         r = await client.get(f"{MODEL_RUNNER_URL}/health", timeout=5)
-        return r.is_success and r.json().get("status") in ("ready", "ok") and bool(set(CAPABILITIES).intersection(r.json().get("capabilities") or []))
+        return r.is_success and compatible_runner_health(r.json())
     except Exception:
         return False
 
@@ -67,7 +84,7 @@ async def run_loop():
                 if ready:
                     runner_response = await client.get(f"{MODEL_RUNNER_URL}/health", timeout=5)
                     runner_caps = runner_response.json().get("capabilities") or []
-                capabilities = [cap for cap in CAPABILITIES if cap in runner_caps] if ready and hardware.get("cuda_available") else []
+                capabilities = [cap for cap in CAPABILITIES if cap == "text_to_video" and cap in runner_caps] if ready else []
                 if not capabilities:
                     worker_state.update(status="waiting_for_gpu_model_runner", last_error=None)
                 else:
