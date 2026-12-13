@@ -49,7 +49,8 @@ public class ComputeService {
             "AND capabilities @> jsonb_build_array('text_to_video') " +
             "AND hardware->>'cuda_available' = 'true' " +
             "AND hardware->>'loaded_model' = ? " +
-            "AND CASE WHEN hardware->>'gpu_vram_gib' ~ '^[0-9]+([.][0-9]+)?
+            "AND CASE WHEN hardware->>'gpu_vram_gib' ~ '^[0-9]+([.][0-9]+)?$' " +
+            "THEN (hardware->>'gpu_vram_gib')::numeric >= 24 ELSE FALSE END)",
             Boolean.class, "Wan-AI/Wan2.2-TI2V-5B");
         return Map.of("platform","RIKSDO Compute Lab","online_workers",online,"queued_jobs",queued,"running_jobs",running,"workers",workers,"gpu_generation_ready",Boolean.TRUE.equals(gpuReady));
     }
