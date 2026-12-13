@@ -42,15 +42,17 @@ public class ComputeService {
         Integer queued = jdbc.queryForObject("SELECT count(*) FROM compute_jobs WHERE status='QUEUED'", Integer.class);
         Integer running = jdbc.queryForObject("SELECT count(*) FROM compute_jobs WHERE status='RUNNING'", Integer.class);
         List<Map<String,Object>> workers = jdbc.queryForList("SELECT worker_id,display_name,status,capabilities,hardware,last_heartbeat_at FROM compute_workers ORDER BY updated_at DESC");
-        Boolean gpuReady = jdbc.queryForObject("""
-            SELECT EXISTS (
-                SELECT 1 FROM compute_workers
-                WHERE status='ONLINE'
-                  AND last_heartbeat_at > now() - interval '90 seconds'
-                  AND capabilities @> '["text_to_video"]'::jsonb
-                  AND hardware->>'cuda_available' = 'true'
-                  AND hardware->>'loaded_model' = ?
-                  AND hardware->>'gpu_vram_gib' ~ '^[0-9]+([.][0-9]+)?
+        Boolean gpuReady = jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM compute_workers " +
+            "WHERE status='ONLINE' " +
+            "AND last_heartbeat_at > now() - interval '90 seconds' " +
+            "AND capabilities @> '[\\"text_to_video\\"]'::jsonb " +
+            "AND hardware->>'cuda_available' = 'true' " +
+            "AND hardware->>'loaded_model' = ? " +
+            "AND hardware->>'gpu_vram_gib' ~ '^[0-9]+([.][0-9]+)?$' " +
+            "AND (hardware->>'gpu_vram_gib')::numeric >= 24)",
+            Boolean.class, "Wan-AI/Wan2.2-TI2V-5B");
+        return Map.of("platform","RIKSDO Compute Lab","online_workers",online,"queued_jobs",queued,"running_jobs",running,"workers",workers,"gpu_generation_ready",Boolean.TRUE.equals(gpuReady));
     }
 
     @Transactional
