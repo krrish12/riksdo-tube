@@ -132,7 +132,7 @@ public class ComputeService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "A stored MP4 artifact is required before completing a video job");
             }
         }
-        int n=jdbc.update("UPDATE compute_jobs SET status='SUCCEEDED',result=COALESCE(result,'{}'::jsonb) || ?::jsonb,completed_at=now() WHERE job_id=? AND worker_id=? AND status='RUNNING' AND (modality <> 'text_to_video' OR COALESCE(result,'{}'::jsonb) ->> 'artifact_path' IS NOT NULL)",
+        int n=jdbc.update("UPDATE compute_jobs SET status='SUCCEEDED',result=?::jsonb || COALESCE(result,'{}'::jsonb),completed_at=now() WHERE job_id=? AND worker_id=? AND status='RUNNING' AND (modality <> 'text_to_video' OR COALESCE(result,'{}'::jsonb) ->> 'artifact_path' IS NOT NULL)",
             json(result == null ? mapper.createObjectNode() : result),jobId,workerId);
         if(n==0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Job is not running on this worker");
         return Map.of("job_id",jobId.toString(),"status","SUCCEEDED");
