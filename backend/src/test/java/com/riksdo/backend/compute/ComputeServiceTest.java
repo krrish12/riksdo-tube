@@ -62,6 +62,7 @@ class ComputeServiceTest {
 
         assertEquals("SUCCEEDED", response.get("status"));
         verify(artifactStorage).resolve(jobId);
+        verify(jdbc).update(contains("?::jsonb || COALESCE(result"), any(), eq(jobId), eq("worker-1"));
     }
 
     @Test
