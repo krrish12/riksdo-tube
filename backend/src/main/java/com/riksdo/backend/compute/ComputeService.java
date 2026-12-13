@@ -46,7 +46,7 @@ public class ComputeService {
             "SELECT EXISTS (SELECT 1 FROM compute_workers " +
             "WHERE status='ONLINE' " +
             "AND last_heartbeat_at > now() - interval '90 seconds' " +
-            "AND capabilities @> '[\\"text_to_video\\"]'::jsonb " +
+            "AND capabilities @> jsonb_build_array('text_to_video') " +
             "AND hardware->>'cuda_available' = 'true' " +
             "AND hardware->>'loaded_model' = ? " +
             "AND hardware->>'gpu_vram_gib' ~ '^[0-9]+([.][0-9]+)?$' " +
