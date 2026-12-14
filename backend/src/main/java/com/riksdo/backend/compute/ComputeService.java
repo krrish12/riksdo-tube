@@ -204,11 +204,6 @@ public class ComputeService {
         try { return mapper.writeValueAsString(value); } catch(Exception e) { throw new IllegalArgumentException("Cannot encode JSON",e); }
     }
 }
-                  AND (hardware->>'gpu_vram_gib')::numeric >= 24
-            )
-            """, Boolean.class, "Wan-AI/Wan2.2-TI2V-5B");
-        return Map.of("platform","RIKSDO Compute Lab","online_workers",online,"queued_jobs",queued,"running_jobs",running,"workers",workers,"gpu_generation_ready",Boolean.TRUE.equals(gpuReady));
-    }
 
     @Transactional
     public Map<String,Object> register(String id, String name, List<String> capabilities, JsonNode hardware) {
