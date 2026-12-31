@@ -1,0 +1,24 @@
+FROM pytorch/pytorch:2.6.0-cuda12.4-cudnn9-devel
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    WAN21_REPO_DIR=/opt/Wan2.1 \
+    WAN21_CHECKPOINT_DIR=/models/Wan2.1-T2V-1.3B \
+    RIKSDO_VIDEO_OUTPUT_DIR=/data/riksdo-video \
+    WAN21_MIN_VRAM_GIB=12
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git ffmpeg build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN git clone --depth 1 https://github.com/Wan-Video/Wan2.1.git ${WAN21_REPO_DIR} \
+    && pip install --no-cache-dir -r ${WAN21_REPO_DIR}/requirements.txt
+
+WORKDIR /app
+COPY ai-platform/video-model/worker-requirements.txt ./worker-requirements.txt
+RUN pip install --no-cache-dir -r worker-requirements.txt imageio-ffmpeg
+COPY ai-platform/video-model/wan21_worker.py ./wan21_worker.py
+
+EXPOSE 8092
+CMD ["uvicorn", "wan21_worker:app", "--host", "0.0.0.0", "--port", "8092"]
