@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -10,7 +9,7 @@ from typing import Any
 import edge_tts
 
 AUDIO_DEFAULTS = {
-    "language": os.getenv("RIKSDO_AUDIO_LANGUAGE", "Both"),
+    "language": os.getenv("RIKSDO_AUDIO_LANGUAGE", "Auto"),
     "voice": os.getenv("RIKSDO_AUDIO_VOICE", "Female"),
     "music_style": os.getenv("RIKSDO_AUDIO_MUSIC_STYLE", "Cinematic"),
     "subtitles": os.getenv("RIKSDO_AUDIO_SUBTITLES", "true").strip().lower() in {"1", "true", "yes", "on"},
@@ -54,6 +53,13 @@ def _srt_cue(index: int, group: list[dict[str, Any]]) -> str:
     end = max(start + 250, int(group[-1]["end_ms"]))
     text = " ".join(str(x.get("text", "")).strip() for x in group).strip()
     return f"{index}\n{_srt_timestamp(start)} --> {_srt_timestamp(end)}\n{text}"
+
+
+def detect_input_language(text: str) -> str:
+    """Choose the narration voice from the dominant script in the supplied text."""
+    telugu_chars = sum(1 for char in text if "\\u0c00" <= char <= "\\u0c7f" and char.isalpha())
+    latin_chars = sum(1 for char in text if ("a" <= char.lower() <= "z"))
+    return "Telugu" if telugu_chars > latin_chars else "English"
 
 
 async def generate_narration(
