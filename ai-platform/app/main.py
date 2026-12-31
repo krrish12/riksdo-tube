@@ -35,7 +35,7 @@ MODALITY_TIMEOUT_DEFAULTS = {
 
 def use_hf_spaces_video() -> bool:
     provider = os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower()
-    return provider == "hf_spaces" or (not provider and bool(os.getenv("HF_TOKEN", "").strip()))
+    return provider == "hf_spaces" or bool(os.getenv("HF_TOKEN", "").strip())
 
 
 def worker_timeout_seconds(modality: str) -> float:
