@@ -33,6 +33,11 @@ MODALITY_TIMEOUT_DEFAULTS = {
     "image_to_video": 900,
 }
 
+def use_hf_spaces_video() -> bool:
+    provider = os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower()
+    return provider == "hf_spaces" or (not provider and bool(os.getenv("HF_TOKEN", "").strip()))
+
+
 def worker_timeout_seconds(modality: str) -> float:
     """Resolve a per-modality timeout, falling back to the global setting."""
     env_name = f"RIKSDO_{modality.upper()}_WORKER_TIMEOUT_SECONDS"
@@ -89,7 +94,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         payload = all_capabilities(bool(request.app.state.api_key) and request.app.state.chat_enabled)
         async with httpx.AsyncClient(timeout=min(WORKER_TIMEOUT_SECONDS, 3.0)) as client:
             async def probe(modality: str):
-                if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "hf_spaces":
+                if modality == "text_to_video" and use_hf_spaces_video():
                     token = os.getenv("HF_TOKEN", "").strip()
                     if not token:
                         payload[modality]["health"] = "not_configured"
