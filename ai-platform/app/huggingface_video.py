@@ -71,11 +71,15 @@ def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
         with _generation_lock:
             _update(job_id, status="processing", progress=5, stage="Connecting to FLUX image generator")
             work_dir.mkdir(parents=True, exist_ok=True)
+            flux_download_dir = work_dir / "flux-downloads"
+            wan_download_dir = work_dir / "wan-downloads"
+            flux_download_dir.mkdir(parents=True, exist_ok=True)
+            wan_download_dir.mkdir(parents=True, exist_ok=True)
             flux_client = Client(
                 FLUX_SPACE,
                 token=token,
                 verbose=False,
-                download_files=str(work_dir / "flux-downloads"),
+                download_files=str(flux_download_dir),
             )
             _update(job_id, progress=15, stage="Generating an image from your prompt")
             image_result = flux_client.predict(
@@ -95,7 +99,7 @@ def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
                 WAN_SPACE,
                 token=token,
                 verbose=False,
-                download_files=str(work_dir / "wan-downloads"),
+                download_files=str(wan_download_dir),
             )
             video_result = wan_client.predict(
                 handle_file(image_path),
