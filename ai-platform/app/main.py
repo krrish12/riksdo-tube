@@ -148,7 +148,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
     @app.post("/v1/media/{modality}")
     async def run_media_task(modality: str, body: MediaTaskRequest, request: Request, background_tasks: BackgroundTasks):
         authorize(request, allow_anonymous_video_test=(modality == "text_to_video"))
-        if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "hf_spaces":
+        if modality == "text_to_video" and use_hf_spaces_video():
             try:
                 return huggingface_video.submit_text_to_video(body.prompt or "", background_tasks, body.options)
             except ValueError as exc:
@@ -180,7 +180,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
     @app.get("/v1/media/{modality}/jobs/{job_id}")
     async def media_job_status(modality: str, job_id: str, request: Request):
         authorize(request, allow_anonymous_video_test=(modality == "text_to_video"))
-        if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "hf_spaces":
+        if modality == "text_to_video" and use_hf_spaces_video():
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", job_id):
                 raise HTTPException(status_code=400, detail="Invalid job ID")
             result = huggingface_video.get_job(job_id)
@@ -217,7 +217,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
     @app.get("/v1/media/{modality}/outputs/{filename}")
     async def media_output(modality: str, filename: str, request: Request):
         authorize(request, allow_anonymous_video_test=(modality == "text_to_video"))
-        if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "hf_spaces":
+        if modality == "text_to_video" and use_hf_spaces_video():
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}\.mp4", filename):
                 raise HTTPException(status_code=400, detail="Invalid video filename")
             output = huggingface_video.get_output(filename)
