@@ -20,7 +20,7 @@ def test_catalog_lists_only_open_weight_video_candidates():
     assert response.status_code == 200
     payload = response.json()
     assert payload["inference"] == "self_hosted_only"
-    assert {item["id"] for item in payload["data"]} == {"wan22-ti2v-5b"}
+    assert {item["id"] for item in payload["data"]} == {"wan21-t2v-1.3b", "wan22-ti2v-5b"}
     assert all(item["license"] == "Apache-2.0" for item in payload["data"])
 
 
@@ -28,15 +28,16 @@ def test_catalog_requires_authentication():
     assert client.get("/v1/open-weights/models").status_code == 401
 
 
-def test_selector_rejects_15_gib_gpu_for_current_24_gib_runner():
+def test_selector_uses_low_memory_wan21_for_15_gib_gpu():
     response = client.post(
         "/v1/open-weights/select", headers=AUTH,
         json={"available_vram_gib": 15.0},
     )
     assert response.status_code == 200
     payload = response.json()
-    assert payload["status"] == "no_compatible_model"
-    assert payload["selected"] is None
+    assert payload["status"] == "selected"
+    assert payload["selected"]["id"] == "wan21-t2v-1.3b"
+    assert payload["selected"]["resolution"] == "720p-upscaled-from-480p"
 
 
 def test_selector_picks_wan22_only_when_24_gib_is_available():
@@ -115,3 +116,18 @@ def test_validation_rejects_wrong_loaded_model():
     })
     assert result["valid"] is False
     assert result["checks"]["model_loaded"] is False
+
+
+
+def test_validation_accepts_wan21_worker_profile():
+    from app.open_weights import validate_worker
+
+    result = validate_worker("wan21-t2v-1.3b", {
+        "status": "ready",
+        "model": "Wan-AI/Wan2.1-T2V-1.3B",
+        "cuda_available": True,
+        "gpu_vram_gib": 15.0,
+        "capabilities": ["text_to_video"],
+    })
+    assert result["valid"] is True
+    assert result["status"] == "validated"
