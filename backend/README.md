@@ -31,6 +31,27 @@ Renderer endpoints require `Authorization: Bearer <RIKSDO_RENDERER_TOKEN>`. Conf
 
 Text jobs render a 15-second, 640x360 H.264 MP4 from three animated storyboard cards and add locally synthesized spoken narration with eSpeak NG. No cloud AI, stock-footage provider, subscription, or API key is required. Scene planning and visual composition are deterministic; this is AI-assisted local video composition, **not original generative-AI footage**. eSpeak NG may fall back to English when a requested language voice is unavailable. Image jobs are not rendered yet; a secure upload/storage path is required first.
 
+## Self-hosted text-to-video endpoint
+
+When `RIKSDO_AI_ENABLED=true` and a healthy self-hosted video worker is configured on the AI platform, the signed-in Android app can submit a real generation job through Spring Boot:
+
+```http
+POST /api/v1/ai/media/text_to_video
+Authorization: Bearer <RIKSDO account session>
+Content-Type: application/json
+
+{
+  "prompt": "A cinematic tracking shot through a futuristic city at sunrise",
+  "language": "English",
+  "options": {
+    "duration_seconds": 30,
+    "sample_steps": 20
+  }
+}
+```
+
+Poll `GET /api/v1/ai/media/text_to_video/jobs/{jobId}` until `status` is `completed`, then download the `video_url` returned by the job. The low-memory Wan2.1 worker produces native 480p clips and upscales the final 30-second MP4 to 720p dimensions. The higher-memory Wan2.2 worker can generate native 720p clips. These routes require the normal signed-in RIKSDO account session; the AI platform and worker tokens remain server-side.
+
 ## Optional RIKSDO AI gateway
 
 The Python AI gateway lives in `../ai-platform`. The Spring Boot proxy is disabled by default. To enable the authenticated Android AI routes, configure:
