@@ -87,7 +87,7 @@ def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
                 0,
                 True,
                 1024,
-                1024,
+                576,
                 4,
                 api_name="/infer",
             )
@@ -107,7 +107,7 @@ def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
                 480,
                 832,
                 "blurry, distorted, low quality, flicker, watermark, text",
-                2,
+                3,
                 1,
                 4,
                 42,
@@ -127,8 +127,8 @@ def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
                 stage="Video ready",
                 video_url=f"/outputs/{job_id}.mp4",
                 output_filename=f"{job_id}.mp4",
-                duration_seconds=2,
-                duration_note="This public Wan Space currently generates a short clip of about 2 seconds.",
+                duration_seconds=3,
+                duration_note="This public Wan Space currently generates a short clip of about 3 seconds.",
             )
     except Exception as exc:
         message = str(exc).strip() or exc.__class__.__name__
