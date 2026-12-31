@@ -57,7 +57,7 @@ def _srt_cue(index: int, group: list[dict[str, Any]]) -> str:
 
 def detect_input_language(text: str) -> str:
     """Choose the narration voice from the dominant script in the supplied text."""
-    telugu_chars = sum(1 for char in text if "\\u0c00" <= char <= "\\u0c7f" and char.isalpha())
+    telugu_chars = sum(1 for char in text if "\u0c00" <= char <= "\u0c7f" and char.isalpha())
     latin_chars = sum(1 for char in text if ("a" <= char.lower() <= "z"))
     return "Telugu" if telugu_chars > latin_chars else "English"
 
