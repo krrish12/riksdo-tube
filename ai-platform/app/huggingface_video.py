@@ -104,10 +104,10 @@ def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
             video_result = wan_client.predict(
                 handle_file(image_path),
                 prompt,
-                480,
-                832,
+                384,
+                672,
                 "blurry, distorted, low quality, flicker, watermark, text",
-                3,
+                2,
                 1,
                 4,
                 42,
