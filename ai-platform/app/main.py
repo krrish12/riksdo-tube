@@ -11,7 +11,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
-from .audio_service import AUDIO_DEFAULTS, generate_narration, get_audio_file
+from .audio_service import AUDIO_DEFAULTS, detect_input_language, generate_narration, get_audio_file
 
 from .capabilities import WORKERS, all_capabilities, worker_url
 from .engine import QwenChatEngine
@@ -231,14 +231,14 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         authorize(request)
         return {
             "defaults": AUDIO_DEFAULTS,
-            "supported_languages": ["English", "Telugu", "Both"],
+            "supported_languages": ["Auto", "English", "Telugu", "Both"],
             "voice_gender": ["Female", "Male"],
             "music_styles": ["Cinematic", "Relaxing", "None"],
             "subtitles": [True, False],
             "provider": "edge-tts",
             "provider_type": "online_no_api_key",
             "limitations": [
-                "Speech generation requires outbound internet access.",
+                "Auto mode selects English or Telugu narration from the dominant script of the supplied text.",
                 "Both-language mode requires separate English and Telugu scripts; automatic translation is not performed.",
                 "Cinematic background music is a selected setting only; a licensed music track must be supplied before mixing."
             ]
@@ -257,34 +257,59 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         gender = str(body.get("voice", AUDIO_DEFAULTS["voice"])).strip()
         subtitles = body.get("subtitles", AUDIO_DEFAULTS["subtitles"])
         music_style = str(body.get("music_style", AUDIO_DEFAULTS["music_style"])).strip()
-        if language not in {"English", "Telugu", "Both"}:
-            raise HTTPException(status_code=422, detail="language must be English, Telugu or Both")
+        if language not in {"Auto", "English", "Telugu", "Both"}:
+            raise HTTPException(status_code=422, detail="language must be Auto, English, Telugu or Both")
         if gender not in {"Female", "Male"}:
             raise HTTPException(status_code=422, detail="voice must be Female or Male")
         if music_style not in {"Cinematic", "Relaxing", "None"}:
             raise HTTPException(status_code=422, detail="Unsupported music_style")
         if not isinstance(subtitles, bool):
             raise HTTPException(status_code=422, detail="subtitles must be true or false")
-        scripts = {
-            "English": body.get("english_text"),
-            "Telugu": body.get("telugu_text")
-        }
-        required = ["English", "Telugu"] if language == "Both" else [language]
-        for lang in required:
-            value = scripts[lang]
+
+        scripts = {}
+        detected_language = None
+        if language == "Auto":
+            value = body.get("text", body.get("input_text"))
             if not isinstance(value, str) or not value.strip():
-                raise HTTPException(status_code=422, detail=f"{lang.lower()}_text is required for {language} narration")
+                raise HTTPException(status_code=422, detail="text is required when language is Auto")
             if len(value) > 12000:
-                raise HTTPException(status_code=422, detail=f"{lang.lower()}_text exceeds 12000 characters")
+                raise HTTPException(status_code=422, detail="text exceeds 12000 characters")
+            detected_language = detect_input_language(value)
+            scripts[detected_language] = value.strip()
+        else:
+            supplied = {
+                "English": body.get("english_text"),
+                "Telugu": body.get("telugu_text")
+            }
+            if language == "Both":
+                required = ["English", "Telugu"]
+            else:
+                required = [language]
+                if not isinstance(supplied[language], str):
+                    supplied[language] = body.get("text", body.get("input_text"))
+            for lang in required:
+                value = supplied[lang]
+                if not isinstance(value, str) or not value.strip():
+                    raise HTTPException(status_code=422, detail=f"{lang.lower()}_text is required for {language} narration")
+                if len(value) > 12000:
+                    raise HTTPException(status_code=422, detail=f"{lang.lower()}_text exceeds 12000 characters")
+                scripts[lang] = value.strip()
+
         try:
             result = await generate_narration(
-                scripts={lang: scripts[lang].strip() for lang in required},
+                scripts=scripts,
                 voice_gender=gender,
                 subtitles=subtitles
             )
             return {
                 "status": "completed",
-                "settings": {"language": language, "voice": gender, "music_style": music_style, "subtitles": subtitles},
+                "settings": {
+                    "language": language,
+                    "detected_language": detected_language,
+                    "voice": gender,
+                    "music_style": music_style,
+                    "subtitles": subtitles
+                },
                 "tracks": result,
                 "music_status": "not_mixed_track_required" if music_style != "None" else "disabled",
                 "note": "Cinematic music is selected but no music file is bundled. Supply a licensed track to mix it into the final video."
