@@ -10,7 +10,7 @@ import uuid
 from typing import Protocol
 
 import httpx
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from .audio_service import AUDIO_DEFAULTS, detect_input_language, generate_narration, get_audio_file
@@ -19,6 +19,7 @@ from .capabilities import WORKERS, all_capabilities, worker_url
 from .engine import QwenChatEngine
 from .schemas import ChatCompletionRequest, MediaTaskRequest
 from .open_weights import list_models, select_model, validate_worker
+from . import huggingface_video
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("riksdo.ai")
@@ -88,6 +89,22 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         payload = all_capabilities(bool(request.app.state.api_key) and request.app.state.chat_enabled)
         async with httpx.AsyncClient(timeout=min(WORKER_TIMEOUT_SECONDS, 3.0)) as client:
             async def probe(modality: str):
+                if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "hf_spaces":
+                    token = os.getenv("HF_TOKEN", "").strip()
+                    if not token:
+                        payload[modality]["health"] = "not_configured"
+                        return
+                    headers = {"Authorization": f"Bearer {token}"}
+                    spaces = [
+                        "https://black-forest-labs-flux-1-schnell.hf.space",
+                        "https://ysharma-wan2-1-fast.hf.space",
+                    ]
+                    try:
+                        checks = await asyncio.gather(*(client.get(f"{space}/config", headers=headers) for space in spaces))
+                        payload[modality]["health"] = "healthy" if all(item.is_success for item in checks) else "unreachable"
+                    except httpx.HTTPError:
+                        payload[modality]["health"] = "unreachable"
+                    return
                 config = WORKERS[modality]
                 target = worker_url(modality)
                 if not target:
@@ -124,8 +141,15 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         return {"id": f"chatcmpl-{uuid.uuid4().hex}", "object": "chat.completion", "created": int(time.time()), "model": active.model_id, "choices": [{"index": 0, "message": {"role": "assistant", "content": answer}, "finish_reason": "stop"}]}
 
     @app.post("/v1/media/{modality}")
-    async def run_media_task(modality: str, body: MediaTaskRequest, request: Request):
+    async def run_media_task(modality: str, body: MediaTaskRequest, request: Request, background_tasks: BackgroundTasks):
         authorize(request, allow_anonymous_video_test=(modality == "text_to_video"))
+        if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "hf_spaces":
+            try:
+                return huggingface_video.submit_text_to_video(body.prompt or "", background_tasks, body.options)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            except RuntimeError as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
         worker_config = WORKERS.get(modality)
         if worker_config is None:
             raise HTTPException(status_code=404, detail="Unknown AI modality")
@@ -151,6 +175,13 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
     @app.get("/v1/media/{modality}/jobs/{job_id}")
     async def media_job_status(modality: str, job_id: str, request: Request):
         authorize(request, allow_anonymous_video_test=(modality == "text_to_video"))
+        if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "hf_spaces":
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", job_id):
+                raise HTTPException(status_code=400, detail="Invalid job ID")
+            result = huggingface_video.get_job(job_id)
+            if result is None:
+                raise HTTPException(status_code=404, detail="Video job was not found")
+            return rewrite_media_output_url(modality, result)
         worker_config = WORKERS.get(modality)
         if worker_config is None:
             raise HTTPException(status_code=404, detail="Unknown AI modality")
@@ -181,6 +212,13 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
     @app.get("/v1/media/{modality}/outputs/{filename}")
     async def media_output(modality: str, filename: str, request: Request):
         authorize(request, allow_anonymous_video_test=(modality == "text_to_video"))
+        if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "hf_spaces":
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}\\.mp4", filename):
+                raise HTTPException(status_code=400, detail="Invalid video filename")
+            output = huggingface_video.get_output(filename)
+            if output is None:
+                raise HTTPException(status_code=404, detail="Generated video is not available")
+            return FileResponse(output, media_type="video/mp4", filename=filename)
         worker_config = WORKERS.get(modality)
         if worker_config is None or modality not in {"text_to_video", "image_to_video"}:
             raise HTTPException(status_code=404, detail="Unknown video modality")
