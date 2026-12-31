@@ -1,5 +1,30 @@
 # RIKSDO Video Generation
 
+## Free-GPU profile: Wan2.1 T2V-1.3B (recommended first test)
+
+For a lower-memory temporary GPU, RIKSDO now includes `wan21_worker.py`. It uses the official open-weight Wan2.1 T2V-1.3B model and keeps its pipeline loaded in the worker process, reusing it across the six five-second segments needed for a 30-second video.
+
+- Conservative worker gate: 12 GiB CUDA VRAM. Free Colab may offer a T4-class GPU around 15 GiB, but availability is not guaranteed.
+- Native model generation: 832×480 (480p). The final 30-second MP4 is upscaled to 1280×720 (720p dimensions); this is **not native 720p detail**.
+- Speed profile: 20 diffusion sampling steps. Increase to 30–40 for better detail at higher latency.
+- Six sequential segments are composed into one MP4. The model is loaded once per worker process rather than once per segment.
+- Model weights and generated output stay on the temporary GPU runtime; they are not sent to a paid generation API.
+
+A Colab notebook is included: [RIKSDO_Wan21_Colab_GPU_Worker.ipynb](./RIKSDO_Wan21_Colab_GPU_Worker.ipynb). Open it in Google Colab, request a GPU, run the cells, and upload [wan21_worker.py](./wan21_worker.py) when prompted. The notebook prints a temporary Cloudflare URL and worker token. Add these privately to the Render `riksdo-ai-platform` environment as `RIKSDO_VIDEO_WORKER_URL` and `RIKSDO_VIDEO_WORKER_URL_TOKEN`. Keep the Colab session open until generation completes. After a runtime reset, repeat the setup because the URL and process are temporary.
+
+The worker uses the official Wan2.1 inference API and 480p checkpoint. See the [official Wan2.1 repository](https://github.com/Wan-Video/Wan2.1) and [Wan2.1 T2V-1.3B model card](https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B). The model documentation recommends 480p for this 1.3B model; RIKSDO upscales only for a 720p output file.
+
+### Local Docker deployment for Wan2.1
+
+On a Linux NVIDIA GPU host with at least 12 GiB VRAM, copy `.env.wan21.example` to `.env.wan21`, set a long random worker token, and download the checkpoint into `ai-platform/video-model/models/Wan2.1-T2V-1.3B`. Start it from the repository root:
+
+    docker compose --env-file ai-platform/video-model/.env.wan21 -f ai-platform/video-model/docker-compose.wan21.gpu.yml up -d --build
+
+The worker binds to localhost port 8092. Do not expose it directly to the public internet; use a TLS-authenticated tunnel/reverse proxy.
+
+## Cinematic backend: Wan2.2 TI2V-5B
+
+
 RIKSDO separates its experimental native research model from its cinematic generation backend.
 
 ## Cinematic backend: Wan2.2 TI2V-5B
