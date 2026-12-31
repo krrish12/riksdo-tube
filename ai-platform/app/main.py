@@ -56,7 +56,12 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
     app.state.api_key = api_key if api_key is not None else os.getenv("RIKSDO_AI_API_KEY", "")
     app.state.chat_enabled = os.getenv("RIKSDO_CHAT_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
 
-    def authorize(request: Request) -> None:
+    def authorize(request: Request, allow_anonymous_video_test: bool = False) -> None:
+        # Temporary, explicitly opt-in test mode for the self-hosted text-to-video path.
+        # Keep disabled by default; worker-to-worker authentication remains separate.
+        anonymous_video_test = os.getenv("RIKSDO_ALLOW_ANONYMOUS_VIDEO_TEST", "").strip().lower() in {"1", "true", "yes", "on"}
+        if allow_anonymous_video_test and anonymous_video_test:
+            return
         configured_key = request.app.state.api_key
         if not configured_key:
             raise HTTPException(status_code=503, detail="AI inference is disabled until RIKSDO_AI_API_KEY is configured")
@@ -116,7 +121,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
 
     @app.post("/v1/media/{modality}")
     async def run_media_task(modality: str, body: MediaTaskRequest, request: Request):
-        authorize(request)
+        authorize(request, allow_anonymous_video_test=(modality == "text_to_video"))
         worker_config = WORKERS.get(modality)
         if worker_config is None:
             raise HTTPException(status_code=404, detail="Unknown AI modality")
@@ -141,7 +146,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
 
     @app.get("/v1/media/{modality}/jobs/{job_id}")
     async def media_job_status(modality: str, job_id: str, request: Request):
-        authorize(request)
+        authorize(request, allow_anonymous_video_test=(modality == "text_to_video"))
         worker_config = WORKERS.get(modality)
         if worker_config is None:
             raise HTTPException(status_code=404, detail="Unknown AI modality")
@@ -171,7 +176,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
 
     @app.get("/v1/media/{modality}/outputs/{filename}")
     async def media_output(modality: str, filename: str, request: Request):
-        authorize(request)
+        authorize(request, allow_anonymous_video_test=(modality == "text_to_video"))
         worker_config = WORKERS.get(modality)
         if worker_config is None or modality not in {"text_to_video", "image_to_video"}:
             raise HTTPException(status_code=404, detail="Unknown video modality")
