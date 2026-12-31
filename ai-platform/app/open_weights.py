@@ -18,10 +18,10 @@ CATALOG: tuple[dict[str, Any], ...] = (
         "license_url": "https://github.com/Wan-Video/Wan2.2",
         "minimum_vram_gib": 24.0,
         "recommended_vram_gib": 24.0,
-        "max_duration_seconds": 5,
+        "max_duration_seconds": 30,
         "resolution": "720p",
         "runtime": "official_wan_local",
-        "notes": "Higher-memory profile; the current Diffusers runner must be migrated to this local official checkpoint profile before validation can pass.",
+        "notes": "Self-hosted official Wan2.2 worker composes six sequential five-second clips for a 30-second output. Requires a CUDA GPU with at least 24 GiB VRAM for the 720p profile; 20 sampling steps are the speed-oriented default.",
     },
 )
 
