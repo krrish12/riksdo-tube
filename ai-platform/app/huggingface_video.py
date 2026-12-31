@@ -77,7 +77,7 @@ def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
             wan_download_dir.mkdir(parents=True, exist_ok=True)
             flux_client = Client(
                 FLUX_SPACE,
-                token=token,
+                hf_token=token,
                 verbose=False,
                 download_files=str(flux_download_dir),
             )
@@ -97,7 +97,7 @@ def _run_job(job_id: str, prompt: str, options: dict[str, Any]) -> None:
             _update(job_id, progress=45, stage="Image created; submitting it to Wan2.1")
             wan_client = Client(
                 WAN_SPACE,
-                token=token,
+                hf_token=token,
                 verbose=False,
                 download_files=str(wan_download_dir),
             )
