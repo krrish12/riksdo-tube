@@ -62,6 +62,10 @@ services:
         value: "false"
       - key: AGNES_API_KEY
         sync: false
+      - key: RIKSDO_VIDEO_WORKER_URL
+        sync: false
+      - key: RIKSDO_VIDEO_WORKER_URL_TOKEN
+        sync: false
 
 databases:
   - name: riksdo-tube-db
