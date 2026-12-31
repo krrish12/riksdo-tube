@@ -1,7 +1,5 @@
 package com.riksdo.backend.ai;
 
-import com.riksdo.backend.auth.AuthenticatedUser;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -26,8 +24,7 @@ public class LegacyVideoCompatibilityController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public Map<String, Object> create(@RequestBody Map<String, Object> body, HttpServletRequest http) {
-        AuthenticatedUser.require(http);
+    public Map<String, Object> create(@RequestBody Map<String, Object> body) {
         String prompt = stringValue(body, "prompt", "description", "text");
         if (prompt.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A video prompt is required");
@@ -59,8 +56,7 @@ public class LegacyVideoCompatibilityController {
     }
 
     @GetMapping("/{jobId}")
-    public Map<String, Object> get(@PathVariable String jobId, HttpServletRequest http) {
-        AuthenticatedUser.require(http);
+    public Map<String, Object> get(@PathVariable String jobId) {
         Map<String, Object> result = new LinkedHashMap<>(
             aiPlatform.mediaJobStatus("text_to_video", jobId)
         );
@@ -69,8 +65,8 @@ public class LegacyVideoCompatibilityController {
     }
 
     @GetMapping("/{jobId}/status")
-    public Map<String, Object> status(@PathVariable String jobId, HttpServletRequest http) {
-        return get(jobId, http);
+    public Map<String, Object> status(@PathVariable String jobId) {
+        return get(jobId);
     }
 
     private static void addLegacyIdentifiers(Map<String, Object> result) {
