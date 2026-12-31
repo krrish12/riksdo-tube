@@ -15,8 +15,10 @@ RIKSDO AI is the orchestration and inference API for models operated by RIKSDO. 
 ## Open-weight model selector and validator
 
 The authenticated registry is available at `/v1/open-weights/models`. It currently lists:
-- `wan21-t2v-1.3b` — Apache-2.0, 8.5 GiB screening threshold (12 GiB recommended; upstream reports 8.19 GiB), 480p profile.
-- `wan22-ti2v-5b` — Apache-2.0, 24 GiB minimum VRAM, 720p profile.
+- `wan21-t2v-1.3b` — Apache-2.0, 12 GiB conservative GPU gate, native 480p generation with a 720p-upscaled export. The persistent pipeline loads once per worker and generates 5-second segments.
+- `wan22-ti2v-5b` — Apache-2.0, 24 GiB minimum VRAM, native 720p profile.
+
+The selector chooses Wan2.1 for GPUs from 12 GiB up to (but not including) 24 GiB, and Wan2.2 when at least 24 GiB is available. Wan2.1's 720p file is upscaled from native 832x480 and should not be described as native 720p detail. Free Colab may offer a T4-class GPU around 15 GiB, but GPU availability and session lifetime are not guaranteed.
 
 Selection is metadata-only and does not download weights, contact a hosted inference service, or claim that a model is installed. Submit the GPU's available VRAM to `POST /v1/open-weights/select`:
 
