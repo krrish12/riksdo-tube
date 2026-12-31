@@ -9,7 +9,9 @@ from typing import Protocol
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+
+from .audio_service import AUDIO_DEFAULTS, generate_narration, get_audio_file
 
 from .capabilities import WORKERS, all_capabilities, worker_url
 from .engine import QwenChatEngine
@@ -223,6 +225,83 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
             media_type=upstream.headers.get("content-type", "video/mp4"),
             headers=headers_out,
         )
+
+    @app.get("/v1/audio/settings")
+    async def audio_settings(request: Request):
+        authorize(request)
+        return {
+            "defaults": AUDIO_DEFAULTS,
+            "supported_languages": ["English", "Telugu", "Both"],
+            "voice_gender": ["Female", "Male"],
+            "music_styles": ["Cinematic", "Relaxing", "None"],
+            "subtitles": [True, False],
+            "provider": "edge-tts",
+            "provider_type": "online_no_api_key",
+            "limitations": [
+                "Speech generation requires outbound internet access.",
+                "Both-language mode requires separate English and Telugu scripts; automatic translation is not performed.",
+                "Cinematic background music is a selected setting only; a licensed music track must be supplied before mixing."
+            ]
+        }
+
+    @app.post("/v1/audio/narration")
+    async def audio_narration(request: Request):
+        authorize(request)
+        try:
+            body = await request.json()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid JSON body") from exc
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=422, detail="Request body must be a JSON object")
+        language = str(body.get("language", AUDIO_DEFAULTS["language"])).strip()
+        gender = str(body.get("voice", AUDIO_DEFAULTS["voice"])).strip()
+        subtitles = body.get("subtitles", AUDIO_DEFAULTS["subtitles"])
+        music_style = str(body.get("music_style", AUDIO_DEFAULTS["music_style"])).strip()
+        if language not in {"English", "Telugu", "Both"}:
+            raise HTTPException(status_code=422, detail="language must be English, Telugu or Both")
+        if gender not in {"Female", "Male"}:
+            raise HTTPException(status_code=422, detail="voice must be Female or Male")
+        if music_style not in {"Cinematic", "Relaxing", "None"}:
+            raise HTTPException(status_code=422, detail="Unsupported music_style")
+        if not isinstance(subtitles, bool):
+            raise HTTPException(status_code=422, detail="subtitles must be true or false")
+        scripts = {
+            "English": body.get("english_text"),
+            "Telugu": body.get("telugu_text")
+        }
+        required = ["English", "Telugu"] if language == "Both" else [language]
+        for lang in required:
+            value = scripts[lang]
+            if not isinstance(value, str) or not value.strip():
+                raise HTTPException(status_code=422, detail=f"{lang.lower()}_text is required for {language} narration")
+            if len(value) > 12000:
+                raise HTTPException(status_code=422, detail=f"{lang.lower()}_text exceeds 12000 characters")
+        try:
+            result = await generate_narration(
+                scripts={lang: scripts[lang].strip() for lang in required},
+                voice_gender=gender,
+                subtitles=subtitles
+            )
+            return {
+                "status": "completed",
+                "settings": {"language": language, "voice": gender, "music_style": music_style, "subtitles": subtitles},
+                "tracks": result,
+                "music_status": "not_mixed_track_required" if music_style != "None" else "disabled",
+                "note": "Cinematic music is selected but no music file is bundled. Supply a licensed track to mix it into the final video."
+            }
+        except RuntimeError as exc:
+            logger.exception("Narration generation failed")
+            raise HTTPException(status_code=503, detail="Online speech service is unavailable; retry later.") from exc
+
+    @app.get("/v1/audio/files/{file_id}")
+    async def audio_file(file_id: str, request: Request):
+        authorize(request)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", file_id):
+            raise HTTPException(status_code=400, detail="Invalid audio file ID")
+        item = get_audio_file(file_id)
+        if not item:
+            raise HTTPException(status_code=404, detail="Audio file not found; generated files are temporary")
+        return FileResponse(item["path"], media_type=item["media_type"], filename=item["filename"])
 
     @app.get("/v1/open-weights/models")
     async def open_weight_models(request: Request):
