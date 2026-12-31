@@ -2,13 +2,15 @@ import asyncio
 import logging
 import os
 import re
+import shutil
+from pathlib import Path
 import secrets
 import time
 import uuid
 from typing import Protocol
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from .audio_service import AUDIO_DEFAULTS, detect_input_language, generate_narration, get_audio_file
@@ -327,6 +329,88 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
         if not item:
             raise HTTPException(status_code=404, detail="Audio file not found; generated files are temporary")
         return FileResponse(item["path"], media_type=item["media_type"], filename=item["filename"])
+
+
+    @app.post("/v1/video/export")
+    async def export_video(
+        request: Request,
+        video_file: UploadFile = File(...),
+        audio_file_id: str = Form(...),
+        subtitle_file_id: str | None = Form(None),
+    ):
+        """Mux an uploaded MP4 with a RIKSDO-generated narration track and optional burned-in SRT."""
+        authorize(request)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", audio_file_id):
+            raise HTTPException(status_code=400, detail="Invalid audio file ID")
+        audio_item = get_audio_file(audio_file_id)
+        if not audio_item or audio_item.get("media_type") != "audio/mpeg":
+            raise HTTPException(status_code=404, detail="Narration MP3 not found; generate it again before export")
+        subtitle_item = None
+        if subtitle_file_id:
+            if not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", subtitle_file_id):
+                raise HTTPException(status_code=400, detail="Invalid subtitle file ID")
+            subtitle_item = get_audio_file(subtitle_file_id)
+            if not subtitle_item or subtitle_item.get("media_type") != "application/x-subrip":
+                raise HTTPException(status_code=404, detail="Subtitle file not found; generate narration with subtitles enabled")
+
+        if not video_file.filename or not video_file.filename.lower().endswith(".mp4"):
+            raise HTTPException(status_code=415, detail="Upload an MP4 video file")
+        if video_file.content_type not in {"video/mp4", "application/octet-stream"}:
+            raise HTTPException(status_code=415, detail="Video upload must be MP4")
+
+        export_dir = Path("/tmp/riksdo-exports") / uuid.uuid4().hex
+        export_dir.mkdir(parents=True, exist_ok=False)
+        source_path = export_dir / "source.mp4"
+        output_path = export_dir / "riksdo-final.mp4"
+        try:
+            total = 0
+            with source_path.open("wb") as target_file:
+                while True:
+                    chunk = await video_file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > 200 * 1024 * 1024:
+                        raise HTTPException(status_code=413, detail="Video exceeds the 200 MB export limit")
+                    target_file.write(chunk)
+            if total == 0:
+                raise HTTPException(status_code=400, detail="Uploaded video is empty")
+
+            command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                       "-stream_loop", "-1", "-i", str(source_path),
+                       "-i", audio_item["path"]]
+            if subtitle_item:
+                subtitle_path = export_dir / "captions.srt"
+                shutil.copyfile(subtitle_item["path"], subtitle_path)
+                command += ["-vf", f"subtitles={subtitle_path}"]
+            command += ["-map", "0:v:0", "-map", "1:a:0",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+                        "-shortest", "-movflags", "+faststart", str(output_path)]
+            try:
+                process = await asyncio.create_subprocess_exec(
+                    *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+                )
+                _stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=240)
+            except asyncio.TimeoutError as exc:
+                process.kill()
+                await process.communicate()
+                raise HTTPException(status_code=504, detail="MP4 export timed out; try a shorter video") from exc
+            if process.returncode != 0 or not output_path.is_file() or output_path.stat().st_size == 0:
+                logger.error("FFmpeg export failed: %s", stderr.decode("utf-8", errors="replace")[-3000:])
+                raise HTTPException(status_code=500, detail="Could not create MP4; check that the uploaded file is a valid MP4")
+            from starlette.background import BackgroundTask
+            return FileResponse(
+                output_path,
+                media_type="video/mp4",
+                filename="riksdo-final.mp4",
+                background=BackgroundTask(shutil.rmtree, export_dir, ignore_errors=True),
+            )
+        except Exception:
+            shutil.rmtree(export_dir, ignore_errors=True)
+            raise
+        finally:
+            await video_file.close()
 
     @app.get("/v1/open-weights/models")
     async def open_weight_models(request: Request):
