@@ -56,11 +56,23 @@ Set both gateway variables `RIKSDO_VIDEO_WORKER_URL` and `RIKSDO_IMAGE_VIDEO_WOR
 
 Supported options:
 
-- `size`: `1280*704` (landscape) or `704*1280` (portrait).
 - `seed`: `-1` for random or a non-negative 32-bit integer.
 - `duration_seconds`: 5 to 60 seconds in five-second increments; RIKSDO defaults to 30 seconds.
 - `size`: `1280*704` (landscape) or `704*1280` (portrait); RIKSDO defaults to 720p landscape.
 - `sample_steps`: optional integer from 1 to 100; RIKSDO defaults to 20 steps as a speed-oriented quality/speed compromise (raise to 30–50 for more detail at higher latency).
+
+Example authenticated gateway request for the default profile:
+
+    POST /v1/media/text_to_video
+    {
+      "prompt": "A cinematic aerial shot over a futuristic city at sunrise",
+      "language": "English",
+      "options": {
+        "duration_seconds": 30,
+        "size": "1280*704",
+        "sample_steps": 20
+      }
+    }
 
 A 30-second request is composed from six sequential five-second Wan2.2 generations. Each segment continues from the previous segment's final frame, then FFmpeg joins the segments into one MP4. This is not a single 30-second diffusion pass. Generation time depends heavily on GPU and memory bandwidth; the upstream project reports a five-second 720p clip can take under nine minutes on a consumer GPU, so six segments can still take a long time. The 24 GiB GPU requirement remains. Free Colab does not guarantee such a GPU.
 
