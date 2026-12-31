@@ -15,7 +15,7 @@ RIKSDO TUBE is an Android-first video creation app with a Kotlin/Jetpack Compose
 - **RIKSDO AI foundation (this branch):** separate Python/FastAPI model-serving service for local Qwen3-0.6B chat inference, OpenAI-compatible API, health/model/capability endpoints, tests, and an optional Spring Boot gateway.
 - The Qwen weights are not committed; they are downloaded from the upstream model repository at runtime and cached locally.
 
-**Important:** The existing FFmpeg renderer creates deterministic storyboard compositions, not original generative-AI footage. The Android app labels this as a basic storyboard mode. No external hosted text-to-video provider is used. Text-to-video remains unavailable until a RIKSDO-controlled model worker is deployed and verified. Vision, speech recognition and natural speech generation also remain unavailable until their RIKSDO-owned workers are connected.
+**Important:** The existing FFmpeg renderer creates deterministic storyboard compositions, not original generative-AI footage. The Android app labels this as a basic storyboard mode. No external hosted text-to-video provider is used. Text-to-video remains unavailable until a RIKSDO-controlled model worker is deployed and verified. The low-memory Wan2.1 worker targets a 30-second MP4 by composing six native 480p clips and upscaling the final export to 720p; the higher-memory Wan2.2 worker generates native 720p segments. Vision, speech recognition and natural speech generation also remain unavailable until their RIKSDO-owned workers are connected.
 
 ## Architecture
 
