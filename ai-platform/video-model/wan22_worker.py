@@ -25,6 +25,12 @@ WAN22_CHECKPOINT_DIR = Path(os.getenv("WAN22_CHECKPOINT_DIR", "/models/Wan2.2-TI
 OUTPUT_DIR = Path(os.getenv("RIKSDO_VIDEO_OUTPUT_DIR", "/data/riksdo-video"))
 API_KEY = os.getenv("RIKSDO_VIDEO_WORKER_TOKEN", "")
 GENERATION_TIMEOUT_SECONDS = int(os.getenv("WAN22_GENERATION_TIMEOUT_SECONDS", "2700"))
+# Wan2.2 TI2V-5B emits roughly five-second clips. RIKSDO composes six
+# contiguous clips for the requested 30-second output.
+DEFAULT_DURATION_SECONDS = int(os.getenv("WAN22_DEFAULT_DURATION_SECONDS", "30"))
+DEFAULT_SIZE = os.getenv("WAN22_DEFAULT_SIZE", "1280*704")
+# Lower steps trade some detail for faster iteration. Set to 30-50 for quality.
+DEFAULT_SAMPLE_STEPS = int(os.getenv("WAN22_DEFAULT_SAMPLE_STEPS", "20"))
 MAX_INPUT_IMAGE_BYTES = 20 * 1024 * 1024
 ALLOWED_IMAGE_HOSTS = {host.strip().lower() for host in os.getenv("WAN22_ALLOWED_IMAGE_HOSTS", "").split(",") if host.strip()}
 
@@ -179,12 +185,12 @@ def _run_job(job_id: str, modality: str, prompt: str, input_url: str | None, opt
 
             OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
             work_dir.mkdir(parents=True, exist_ok=True)
-            size = options.get("size", "1280*704")
+            size = options.get("size", DEFAULT_SIZE)
             seed = int(options.get("seed", -1))
-            sample_steps = options.get("sample_steps")
+            sample_steps = options.get("sample_steps", DEFAULT_SAMPLE_STEPS)
             if sample_steps is not None:
                 sample_steps = int(sample_steps)
-            duration_seconds = validate_duration_seconds(options.get("duration_seconds", 5))
+            duration_seconds = validate_duration_seconds(options.get("duration_seconds", DEFAULT_DURATION_SECONDS))
             segment_count = duration_seconds // 5
             previous_segment = None
             first_image = None
@@ -279,6 +285,12 @@ def health():
         "checkpoint_ready": checkpoint_weights_ready(),
         "gpu": gpu,
         "minimum_vram_gb": 24,
+        "generation_profile": {
+            "duration_seconds": DEFAULT_DURATION_SECONDS,
+            "size": DEFAULT_SIZE,
+            "sample_steps": DEFAULT_SAMPLE_STEPS,
+            "clip_strategy": "sequential 5-second clips with final-frame continuation",
+        },
         "local_inference_only": True,
     }
 
@@ -310,10 +322,10 @@ def generate(
 
     options = dict(body.options)
     try:
-        duration_seconds = validate_duration_seconds(options.get("duration_seconds", 5))
-        size = options.get("size", "1280*704")
+        duration_seconds = validate_duration_seconds(options.get("duration_seconds", DEFAULT_DURATION_SECONDS))
+        size = options.get("size", DEFAULT_SIZE)
         seed = int(options.get("seed", -1))
-        steps = options.get("sample_steps")
+        steps = options.get("sample_steps", DEFAULT_SAMPLE_STEPS)
         if steps is not None:
             steps = int(steps)
         build_generation_command(body.prompt, OUTPUT_DIR / "validation.mp4", size, seed, steps)
