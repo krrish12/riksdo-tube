@@ -213,7 +213,7 @@ def create_app(engine: ChatEngine | None = None, api_key: str | None = None) -> 
     async def media_output(modality: str, filename: str, request: Request):
         authorize(request, allow_anonymous_video_test=(modality == "text_to_video"))
         if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "hf_spaces":
-            if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}\\.mp4", filename):
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}\.mp4", filename):
                 raise HTTPException(status_code=400, detail="Invalid video filename")
             output = huggingface_video.get_output(filename)
             if output is None:
