@@ -8,7 +8,7 @@ WORKERS = {
     "vision": {"env": "RIKSDO_VISION_WORKER_URL", "candidate": "Qwen/Qwen3-VL-2B-Instruct", "description": "Image understanding and visual question answering."},
     "speech_to_text": {"env": "RIKSDO_STT_WORKER_URL", "candidate": "Whisper", "description": "Speech recognition and transcription."},
     "text_to_speech": {"env": "RIKSDO_TTS_WORKER_URL", "candidate": "Kokoro or another locally hosted TTS model", "description": "Natural voice generation from text."},
-    "text_to_video": {"env": "RIKSDO_VIDEO_WORKER_URL", "candidate": "Wan2.2 TI2V-5B (self-hosted open-weight foundation)", "description": "Generate cinematic video from text prompts using the self-hosted Wan2.2 TI2V-5B worker."},
+    "text_to_video": {"env": "RIKSDO_VIDEO_WORKER_URL", "candidate": "Wan2.1 T2V 1.3B (12 GiB low-memory) or Wan2.2 TI2V-5B (24 GiB native 720p)", "description": "Generate video from text prompts using a self-hosted open-weight Wan worker; the lower-memory profile upscales native 480p to a 720p export."},
     "image_to_video": {"env": "RIKSDO_IMAGE_VIDEO_WORKER_URL", "candidate": "Wan2.2 TI2V-5B (self-hosted open-weight foundation)", "description": "Animate a trusted input image into video footage using the same self-hosted Wan2.2 worker."},
 }
 
