@@ -1,0 +1,37 @@
+name: RIKSDO AI Video Worker Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ai-platform/**"
+      - ".github/workflows/riksdo-ai-video-tests.yml"
+  pull_request:
+    paths:
+      - "ai-platform/**"
+      - ".github/workflows/riksdo-ai-video-tests.yml"
+
+jobs:
+  ai-video-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: |
+            ai-platform/requirements.txt
+            ai-platform/test-requirements.txt
+            ai-platform/video-model/worker-requirements.txt
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r ai-platform/requirements.txt
+          python -m pip install -r ai-platform/test-requirements.txt
+          python -m pip install -r ai-platform/video-model/worker-requirements.txt
+      - name: Run AI gateway and video worker tests
+        env:
+          PYTHONPATH: ai-platform
+        run: |
+          pytest -q ai-platform/tests ai-platform/video-model/tests
