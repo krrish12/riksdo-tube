@@ -184,7 +184,7 @@ private fun RiksdoApp() {
     var aiVideoOutputUrl by remember { mutableStateOf<String?>(null) }
     var aiVideoJobId by remember { mutableStateOf<String?>(null) }
     var aiVideoGenerating by remember { mutableStateOf(false) }
-    var aiVideoDuration by remember { mutableStateOf(15) }
+    var aiVideoDuration by remember { mutableStateOf(30) }
 
     LaunchedEffect(Unit) {
         backendStatus = try {
@@ -384,7 +384,8 @@ private fun RiksdoApp() {
                                                 options = mapOf(
                                                     "duration_seconds" to aiVideoDuration.toString(),
                                                     "size" to "1280*704",
-                                                    "aspect_ratio" to "16:9"
+                                                    "aspect_ratio" to "16:9",
+                                                    "sample_steps" to "20"
                                                 )
                                             )
                                         )
@@ -795,7 +796,7 @@ private fun AiVideoScreen(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = onBack) { Text("← Back to home", color = Violet) }
         Text("AI video generation", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Text(if (workerReady) "RIKSDO free GPU worker is ready. Requests go directly to the connected self-hosted Wan2.2 model." else "Free GPU worker is not connected and ready yet. Generation stays disabled; no paid provider is contacted.", color = if (workerReady) Cyan else Muted, fontSize = 13.sp, lineHeight = 19.sp)
+        Text(if (workerReady) "RIKSDO free GPU worker is ready. Requests go to the connected self-hosted open-weight Wan model. The low-memory Wan2.1 profile upscales native 480p to a 720p export; Wan2.2 can generate native 720p when a larger GPU is available." else "Free GPU worker is not connected and ready yet. Generation stays disabled; no paid provider is contacted.", color = if (workerReady) Cyan else Muted, fontSize = 13.sp, lineHeight = 19.sp)
         OutlinedTextField(
             value = prompt,
             onValueChange = onPromptChange,
@@ -806,7 +807,7 @@ private fun AiVideoScreen(
         )
         Text("VIDEO LENGTH", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(5, 10, 15, 30, 60).chunked(3).forEach { durationRow ->
+            listOf(5, 10, 15, 30).chunked(3).forEach { durationRow ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     durationRow.forEach { seconds ->
                         OutlinedButton(
@@ -825,7 +826,7 @@ private fun AiVideoScreen(
                 }
             }
         }
-        Text("Selected output: ${durationSeconds} seconds • 1280×704 • free-worker only", color = Muted, fontSize = 12.sp)
+        Text("Selected output: ${durationSeconds} seconds • 720p export • open-weight worker only", color = Muted, fontSize = 12.sp)
         Button(onClick = { onGenerate(true) }, enabled = prompt.isNotBlank() && !isGenerating && workerReady, modifier = Modifier.fillMaxWidth()) {
             Text(if (isGenerating) "Submitting…" else if (workerReady) "Generate with RIKSDO free GPU" else "Waiting for free GPU worker")
         }
