@@ -22,7 +22,7 @@ def capability_status(modality: str) -> dict:
     config = WORKERS[modality]
     url = worker_url(modality)
     provider = os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower()
-    if modality == "text_to_video" and (provider == "hf_spaces" or (not provider and os.getenv("HF_TOKEN", "").strip())):
+    if modality == "text_to_video" and (provider == "hf_spaces" or os.getenv("HF_TOKEN", "").strip()):
         configured = bool(os.getenv("HF_TOKEN", "").strip())
         return {
             "status": "configured" if configured else "unavailable",
