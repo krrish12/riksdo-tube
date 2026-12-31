@@ -109,8 +109,10 @@ public class AiPlatformClient {
 
     private void rewriteMediaOutputUrl(String modality, Map<String, Object> result) {
         Object value = result.get("video_url");
-        if (value instanceof String url && url.startsWith("/v1/media/" + modality + "/outputs/")) {
-            result.put("video_url", "/api/v1/ai" + url);
+        String workerOutputPrefix = "/v1/media/" + modality + "/outputs/";
+        if (value instanceof String url && url.startsWith(workerOutputPrefix)) {
+            String filename = url.substring(workerOutputPrefix.length());
+            result.put("video_url", "/api/v1/ai/media/" + modality + "/outputs/" + filename);
         }
     }
 
