@@ -1,0 +1,33 @@
+services:
+  riksdo-wan21-worker:
+    build:
+      context: ../..
+      dockerfile: ai-platform/video-model/Dockerfile.wan21
+    image: riksdo/wan21-worker:local
+    container_name: riksdo-wan21-worker
+    restart: unless-stopped
+    gpus: all
+    init: true
+    environment:
+      RIKSDO_VIDEO_WORKER_TOKEN: ${RIKSDO_VIDEO_WORKER_TOKEN:?Set RIKSDO_VIDEO_WORKER_TOKEN in .env}
+      WAN21_REPO_DIR: /opt/Wan2.1
+      WAN21_CHECKPOINT_DIR: /models/Wan2.1-T2V-1.3B
+      RIKSDO_VIDEO_OUTPUT_DIR: /data/riksdo-video
+      WAN21_MIN_VRAM_GIB: ${WAN21_MIN_VRAM_GIB:-12}
+      WAN21_DEFAULT_DURATION_SECONDS: ${WAN21_DEFAULT_DURATION_SECONDS:-30}
+      WAN21_DEFAULT_SAMPLE_STEPS: ${WAN21_DEFAULT_SAMPLE_STEPS:-20}
+    volumes:
+      - ${WAN21_MODEL_DIR:-./models/Wan2.1-T2V-1.3B}:/models/Wan2.1-T2V-1.3B:ro
+      - ${RIKSDO_VIDEO_OUTPUT_DIR:-./outputs-wan21}:/data/riksdo-video
+    ports:
+      - "127.0.0.1:${RIKSDO_WAN21_WORKER_PORT:-8092}:8092"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8092/health',timeout=5)); assert d['status']=='ready', d"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
