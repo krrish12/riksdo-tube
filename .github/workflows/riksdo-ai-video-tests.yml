@@ -34,4 +34,13 @@ jobs:
         env:
           PYTHONPATH: ai-platform
         run: |
-          pytest -q ai-platform/tests ai-platform/video-model/tests
+          set -o pipefail
+          pytest -vv ai-platform/tests ai-platform/video-model/tests 2>&1 | tee riksdo-ai-video-tests.log
+      - name: Upload test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: riksdo-ai-video-test-diagnostics
+          path: riksdo-ai-video-tests.log
+          if-no-files-found: warn
+          retention-days: 7
