@@ -21,6 +21,18 @@ def worker_url(modality: str) -> str:
 def capability_status(modality: str) -> dict:
     config = WORKERS[modality]
     url = worker_url(modality)
+    if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "hf_spaces":
+        configured = bool(os.getenv("HF_TOKEN", "").strip())
+        return {
+            "status": "configured" if configured else "unavailable",
+            "candidate": "FLUX.1-schnell + Wan2.1 Fast (Hugging Face Spaces)",
+            "description": "Generate a still image from text with FLUX, then animate it with Wan2.1 on remote Hugging Face GPU Spaces.",
+            "worker_configured": configured,
+            "provider": "hf_spaces",
+            "required_env": "HF_TOKEN",
+            "api": f"/v1/media/{modality}",
+            "note": "Hugging Face token is configured; generation depends on Space availability and account GPU quota." if configured else "Set HF_TOKEN privately on the Render service. No paid provider fallback is enabled.",
+        }
     if modality == "text_to_video" and os.getenv("RIKSDO_VIDEO_PROVIDER", "").strip().lower() == "zhipu":
         configured = bool(os.getenv("ZHIPU_API_KEY", "").strip())
         return {
