@@ -168,3 +168,22 @@ def test_gpu_container_starts_wan22_adapter_and_requires_gpu_auth():
     assert "gpus: all" in compose
     assert "RIKSDO_VIDEO_WORKER_TOKEN" in compose
     assert '127.0.0.1:' in compose
+
+
+
+def test_default_generation_profile_is_30_seconds_720p_fast_steps():
+    assert wan22.DEFAULT_DURATION_SECONDS == 30
+    assert wan22.DEFAULT_SIZE == "1280*704"
+    assert wan22.DEFAULT_SAMPLE_STEPS == 20
+
+
+def test_default_duration_is_used_when_request_omits_options(monkeypatch, tmp_path):
+    monkeypatch.setattr(wan22, "API_KEY", "worker-secret")
+    monkeypatch.setattr(wan22, "wan22_paths_ready", lambda: True)
+    monkeypatch.setattr(wan22, "gpu_status", lambda: {"available": True, "vram_gb": 24.0})
+    monkeypatch.setattr(wan22, "OUTPUT_DIR", tmp_path)
+    monkeypatch.setattr(wan22, "build_generation_command", lambda *args, **kwargs: ["python", "generate.py"])
+    body = wan22.GenerateRequest(prompt="A cinematic city at sunrise")
+    response = wan22.generate(body, wan22.BackgroundTasks(), "Bearer worker-secret")
+    assert response["duration_seconds"] == 30
+    assert response["segments_total"] == 6
